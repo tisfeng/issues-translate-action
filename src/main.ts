@@ -8,6 +8,10 @@ import {
   getCjkLanguageOverride,
   getLanguageDetectionText
 } from './language-detection'
+import {
+  MAX_TRANSLATION_LENGTH,
+  splitTranslationText
+} from './translation-chunks'
 
 export {getLanguageDetectionText} from './language-detection'
 
@@ -352,16 +356,17 @@ export async function run(): Promise<void> {
 
     let translateComment: string | null = null
     let translateTitle: string | null = null
+    const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`
 
     if (
       needCommitComment &&
       needCommitTitle &&
       commentTargetLanguage !== null &&
-      commentTargetLanguage === titleTargetLanguage
+      commentTargetLanguage === titleTargetLanguage &&
+      combinedOrigin.length <= MAX_TRANSLATION_LENGTH
     ) {
-      const translateOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`
       const translateTmp = await translateIssueOrigin(
-        translateOrigin,
+        combinedOrigin,
         commentTargetLanguage
       )
       if (translateTmp === '') {
@@ -574,13 +579,42 @@ export async function translateIssueOrigin(
   body: string,
   targetLanguage = DEFAULT_PRIMARY_LANGUAGE
 ): Promise<string> {
-  const response = await translate(body, {
+  const options = {
     to: targetLanguage,
     forceBatch: true,
     rejectOnPartialFail: true
-  })
+  }
+  if (body.length <= MAX_TRANSLATION_LENGTH) {
+    const response = await translate(body, options)
+    return hasMeaningfulTranslation(body, response.text) ? response.text : ''
+  }
 
-  return hasMeaningfulTranslation(body, response.text) ? response.text : ''
+  let translated = ''
+  let needsSentenceSpace = false
+  for (const chunk of splitTranslationText(body)) {
+    if (chunk.text === '') {
+      translated += chunk.separator
+      continue
+    }
+
+    const response = await translate(chunk.text, options)
+    const text = response.text.trimEnd()
+    if (text.trim() === '') {
+      throw new Error('Translation failed: empty result for a text segment.')
+    }
+    if (needsSentenceSpace && /^[\p{Script=Latin}\p{N}]/u.test(text)) {
+      translated += ' '
+    }
+    translated += text + chunk.separator
+    // Adjacent CJK sentences can gain an ASCII sentence ending in translation.
+    needsSentenceSpace =
+      chunk.endsWithSentence &&
+      chunk.separator === '' &&
+      /[.!?]$/u.test(text) &&
+      !/[.!?]$/u.test(chunk.text)
+  }
+
+  return hasMeaningfulTranslation(body, translated) ? translated : ''
 }
 
 function hasMeaningfulTranslation(

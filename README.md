@@ -73,6 +73,12 @@ CUSTOM_BOT_NOTE: Bot automatically translated this content.
 `issues(opened)` event replaces the original title. It does not control whether
 the title or comment is translated.
 
+### Long text
+
+The action splits long text at paragraph or sentence boundaries where possible,
+with at most 5,000 characters per translation request. It publishes one
+combined translation after every segment succeeds.
+
 ### Translate a review comment by ID
 
 Pass `REVIEW_COMMENT_ID` and `REVIEW_PULL_NUMBER` together to translate a

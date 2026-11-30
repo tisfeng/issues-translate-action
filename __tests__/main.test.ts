@@ -616,6 +616,81 @@ const ignoredCode = '不要用于识别'
     })
   })
 
+  test.each([
+    [4999, [4999]],
+    [5000, [5000]],
+    [5001, [5000, 1]]
+  ])(
+    'translates %i characters within the request limit',
+    async (length, sizes) => {
+      mockedTranslate.mockImplementation(async (text: string) => ({
+        text: text.replace(/甲/gu, 'A')
+      }))
+
+      await expect(translateIssueOrigin('甲'.repeat(length))).resolves.toBe(
+        'A'.repeat(length)
+      )
+      expect(mockedTranslate.mock.calls.map(([text]) => text.length)).toEqual(
+        sizes
+      )
+    }
+  )
+
+  test('prefers a paragraph boundary and restores the original Markdown spacing', async () => {
+    const first = '甲'.repeat(3500)
+    const second = `${'乙'.repeat(1000)}。${'丙'.repeat(1000)}。`
+    const separator = '\r\n \r\n  '
+    mockedTranslate
+      .mockResolvedValueOnce({text: 'First paragraph.'})
+      .mockResolvedValueOnce({text: 'Second paragraph.'})
+
+    await expect(
+      translateIssueOrigin(first + separator + second)
+    ).resolves.toBe(`First paragraph.${separator}Second paragraph.`)
+    expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+      first,
+      second
+    ])
+  })
+
+  test('splits a long paragraph at a sentence boundary and joins the translations', async () => {
+    const first = `${'甲'.repeat(3100)}。`
+    const second = `${'乙'.repeat(2000)}。`
+    mockedTranslate
+      .mockResolvedValueOnce({text: 'First sentence.'})
+      .mockResolvedValueOnce({text: 'Second sentence.'})
+
+    await expect(translateIssueOrigin(first + second)).resolves.toBe(
+      'First sentence. Second sentence.'
+    )
+    expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+      first,
+      second
+    ])
+  })
+
+  test('keeps a supplementary character intact at a forced split', async () => {
+    const first = '甲'.repeat(4999)
+    const second = '😀乙'
+    mockedTranslate.mockImplementation(async (text: string) => ({text}))
+
+    await expect(translateIssueOrigin(first + second)).resolves.toBe('')
+    expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+      first,
+      second
+    ])
+  })
+
+  test('rejects an empty translation for a nonempty segment', async () => {
+    mockedTranslate
+      .mockResolvedValueOnce({text: 'First segment.'})
+      .mockResolvedValueOnce({text: ' '})
+
+    await expect(translateIssueOrigin('甲'.repeat(5001))).rejects.toThrow(
+      'empty result for a text segment'
+    )
+  })
+
   test('translates to an explicitly selected target language', async () => {
     mockedTranslate.mockResolvedValue({text: '请检查这个改动。'})
 
@@ -771,6 +846,106 @@ const ignoredCode = '不要用于识别'
       }
     )
     expect(createComment).toHaveBeenCalledTimes(1)
+  })
+
+  describe('publishing a long issue translation', () => {
+    const title = '修复构建问题'
+    const createComment = jest.fn()
+    const update = jest.fn()
+
+    function setUpIssue(body: string, modifyTitle = false): void {
+      mockedCore.getInput.mockImplementation(name => {
+        const inputs: Record<string, string> = {
+          'github-token': 'workflow-token',
+          PRIMARY_LANGUAGE: 'en',
+          IS_MODIFY_TITLE: String(modifyTitle)
+        }
+        return inputs[name] ?? ''
+      })
+      Object.assign(mockedGithub.context, {
+        eventName: 'issues',
+        repo: {owner: 'owner', repo: 'repo'},
+        payload: {
+          action: 'opened',
+          issue: {number: 9, title, body, user: {login: 'contributor'}}
+        }
+      })
+      mockedGithub.getOctokit.mockReturnValue(({
+        rest: {issues: {createComment, update}}
+      } as unknown) as ReturnType<typeof github.getOctokit>)
+    }
+
+    beforeEach(() => {
+      createComment.mockClear()
+      update.mockClear()
+    })
+
+    test('translates the title separately when only the combined input exceeds the limit', async () => {
+      const body = '甲'.repeat(5000)
+      setUpIssue(body)
+      mockedTranslate
+        .mockResolvedValueOnce({text: 'Translated body.'})
+        .mockResolvedValueOnce({text: 'Fix build failure'})
+
+      await run()
+
+      expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+        body,
+        title
+      ])
+      expect(createComment).toHaveBeenCalledTimes(1)
+      expect(createComment.mock.calls[0][0].body).toContain(
+        '**Title:** Fix build failure    \n\nTranslated body.'
+      )
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+
+    test('publishes one complete reply after the body segments and title succeed', async () => {
+      const first = '甲'.repeat(3000)
+      const second = '乙'.repeat(2020)
+      setUpIssue(`${first}\n\n${second}`)
+      mockedTranslate
+        .mockResolvedValueOnce({text: 'First paragraph.'})
+        .mockResolvedValueOnce({text: 'Second paragraph.'})
+        .mockImplementationOnce(async () => {
+          expect(createComment).not.toHaveBeenCalled()
+          return {text: 'Fix build failure'}
+        })
+
+      await run()
+
+      expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+        first,
+        second,
+        title
+      ])
+      expect(createComment).toHaveBeenCalledTimes(1)
+      expect(createComment.mock.calls[0][0].body).toContain(
+        '**Title:** Fix build failure    \n\nFirst paragraph.\n\nSecond paragraph.'
+      )
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+
+    test('skips both GitHub writes when a later body segment fails', async () => {
+      const first = '甲'.repeat(3000)
+      const second = '乙'.repeat(2020)
+      setUpIssue(`${first}\n\n${second}`, true)
+      mockedTranslate
+        .mockResolvedValueOnce({text: 'First paragraph.'})
+        .mockRejectedValueOnce(new Error('Upstream rejected the text'))
+
+      await run()
+
+      expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
+        first,
+        second
+      ])
+      expect(mockedCore.setFailed).toHaveBeenCalledWith(
+        'Upstream rejected the text'
+      )
+      expect(createComment).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+    })
   })
 
   test.each([

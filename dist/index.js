@@ -212,6 +212,7 @@ const franc_min_1 = __importDefault(__nccwpck_require__(2385));
 const langs_1 = __importDefault(__nccwpck_require__(681));
 const github_auth_1 = __nccwpck_require__(5736);
 const language_detection_1 = __nccwpck_require__(738);
+const translation_chunks_1 = __nccwpck_require__(2694);
 var language_detection_2 = __nccwpck_require__(738);
 Object.defineProperty(exports, "getLanguageDetectionText", ({ enumerable: true, get: function () { return language_detection_2.getLanguageDetectionText; } }));
 const ISSUE_COMMENT_EVENT = 'issue_comment';
@@ -432,12 +433,13 @@ function run() {
             }
             let translateComment = null;
             let translateTitle = null;
+            const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`;
             if (needCommitComment &&
                 needCommitTitle &&
                 commentTargetLanguage !== null &&
-                commentTargetLanguage === titleTargetLanguage) {
-                const translateOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`;
-                const translateTmp = yield translateIssueOrigin(translateOrigin, commentTargetLanguage);
+                commentTargetLanguage === titleTargetLanguage &&
+                combinedOrigin.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
+                const translateTmp = yield translateIssueOrigin(combinedOrigin, commentTargetLanguage);
                 if (translateTmp === '') {
                     core.warning('The translated content is empty or unchanged, ignore return.');
                     return;
@@ -574,12 +576,39 @@ function formatTranslationError(error) {
 exports.formatTranslationError = formatTranslationError;
 function translateIssueOrigin(body, targetLanguage = DEFAULT_PRIMARY_LANGUAGE) {
     return __awaiter(this, void 0, void 0, function* () {
-        const response = yield (0, google_translate_api_x_1.default)(body, {
+        const options = {
             to: targetLanguage,
             forceBatch: true,
             rejectOnPartialFail: true
-        });
-        return hasMeaningfulTranslation(body, response.text) ? response.text : '';
+        };
+        if (body.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
+            const response = yield (0, google_translate_api_x_1.default)(body, options);
+            return hasMeaningfulTranslation(body, response.text) ? response.text : '';
+        }
+        let translated = '';
+        let needsSentenceSpace = false;
+        for (const chunk of (0, translation_chunks_1.splitTranslationText)(body)) {
+            if (chunk.text === '') {
+                translated += chunk.separator;
+                continue;
+            }
+            const response = yield (0, google_translate_api_x_1.default)(chunk.text, options);
+            const text = response.text.trimEnd();
+            if (text.trim() === '') {
+                throw new Error('Translation failed: empty result for a text segment.');
+            }
+            if (needsSentenceSpace && /^[\p{Script=Latin}\p{N}]/u.test(text)) {
+                translated += ' ';
+            }
+            translated += text + chunk.separator;
+            // Adjacent CJK sentences can gain an ASCII sentence ending in translation.
+            needsSentenceSpace =
+                chunk.endsWithSentence &&
+                    chunk.separator === '' &&
+                    /[.!?]$/u.test(text) &&
+                    !/[.!?]$/u.test(chunk.text);
+        }
+        return hasMeaningfulTranslation(body, translated) ? translated : '';
     });
 }
 exports.translateIssueOrigin = translateIssueOrigin;
@@ -651,6 +680,56 @@ function modifyTitle(issueNumber, title, octokit) {
 if (require.main === require.cache[eval('__filename')]) {
     run();
 }
+
+
+/***/ }),
+
+/***/ 2694:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+/// <reference lib="es2022.intl" />
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.splitTranslationText = exports.MAX_TRANSLATION_LENGTH = void 0;
+exports.MAX_TRANSLATION_LENGTH = 5000;
+const sentenceSegmenter = new Intl.Segmenter(undefined, {
+    granularity: 'sentence'
+});
+function* splitTranslationText(body) {
+    var _a, _b, _c, _d;
+    const paragraphEnds = [];
+    const paragraphBreak = /(?:\r?\n|\r(?!\n))(?:[ \t]*(?:\r?\n|\r(?!\n)))+/gu;
+    for (let match = paragraphBreak.exec(body); match; match = paragraphBreak.exec(body)) {
+        paragraphEnds.push(match.index);
+    }
+    const sentenceEnds = Array.from(sentenceSegmenter.segment(body), ({ index, segment }) => index + segment.trimEnd().length).reverse();
+    paragraphEnds.reverse();
+    let start = 0;
+    while (body.length - start > exports.MAX_TRANSLATION_LENGTH) {
+        let limit = start + exports.MAX_TRANSLATION_LENGTH;
+        // Keep both UTF-16 code units of a supplementary character together.
+        if (((_a = body.codePointAt(limit - 1)) !== null && _a !== void 0 ? _a : 0) > 0xffff) {
+            limit--;
+        }
+        const paragraphEnd = paragraphEnds.find(end => end > start && end <= limit);
+        const sentenceEnd = sentenceEnds.find(end => end > start && end <= limit);
+        const whitespace = body.slice(start, limit).search(/\s\S*$/u);
+        const end = (_b = paragraphEnd !== null && paragraphEnd !== void 0 ? paragraphEnd : sentenceEnd) !== null && _b !== void 0 ? _b : (whitespace > 0 ? start + whitespace : limit);
+        const chunk = body.slice(start, end);
+        const text = chunk.trimEnd();
+        const followingWhitespace = (_d = (_c = /^\s*/u.exec(body.slice(end))) === null || _c === void 0 ? void 0 : _c[0]) !== null && _d !== void 0 ? _d : '';
+        const separator = chunk.slice(text.length) + followingWhitespace;
+        yield { text, separator, endsWithSentence: end === sentenceEnd };
+        start = end + followingWhitespace.length;
+    }
+    if (start < body.length) {
+        const chunk = body.slice(start);
+        const text = chunk.trimEnd();
+        yield { text, separator: chunk.slice(text.length), endsWithSentence: false };
+    }
+}
+exports.splitTranslationText = splitTranslationText;
 
 
 /***/ }),

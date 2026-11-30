@@ -67,6 +67,11 @@ CUSTOM_BOT_NOTE: Bot automatically translated this content.
 `IS_MODIFY_TITLE` 只决定 `issues(opened)` 事件中翻译后的标题是否直接覆盖原标题；
 它不决定标题或评论是否需要翻译。
 
+### 长文本
+
+Action 优先沿段落或句子边界切分长文本，每次翻译请求最多发送 5,000 个字符。
+所有分段翻译成功后，才合并发布完整译文。
+
 ### 按 ID 翻译行内评论
 
 同时传入 `REVIEW_COMMENT_ID` 和 `REVIEW_PULL_NUMBER`，即可翻译当前仓库中的行内评论。
