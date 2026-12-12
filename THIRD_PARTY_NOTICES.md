@@ -1,8 +1,8 @@
 # 第三方通知
 
-## `tisfeng/skills v0.7.2`
+## `tisfeng/skills v0.16.0`
 
-本仓库包含 `code-simplifier`、`git-commit`、`review`、`review-pr`、`submit-pr` 与
+本仓库包含 `code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr` 与
 `worktree-rebase-merge` 的完整受管快照。
 
 Copyright (c) 2026 tisfeng
