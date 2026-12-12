@@ -35,7 +35,7 @@ reference 保存外部证据；这些历史材料只有被当前任务明确采�
   [`tisfeng-skills.md`](../references/tisfeng-skills.md)；同步后核对来源 tree、目录 hash、lock、
   Skill 测试和项目专属路径。
 - 本项目从该上游只采用 `code-simplifier`、`git-commit`、`review`、`review-pr`、`submit-pr`
-  与 `worktree-rebase-merge`；不采用项目级 Codex 子代理或 `fireworks-tech-graph`。
+  与 `worktree-rebase-merge`；不采用 `fireworks-tech-graph`。
 
 ## 项目自有 Skill
 

@@ -11,8 +11,7 @@
 ## 采用范围
 
 同步 `code-simplifier`、`git-commit`、`review`、`review-pr`、`submit-pr` 与
-`worktree-rebase-merge` 六个完整 Skill 目录；不采用任何项目级 Codex 子代理，
-`fireworks-tech-graph` 也不在采用范围内。
+`worktree-rebase-merge` 六个完整 Skill 目录；`fireworks-tech-graph` 不在采用范围内。
 
 上游从 `v0.3.5` 起删除 Codex 子代理资产、安装器代码与 `@tisfeng/codex-agents` 包，只发布
 平台无关的 Skills。`v0.4.0` 为六个公开 Skill 增加统一 UI 元数据并将低频细节拆入 references；
