@@ -3,6 +3,7 @@ import * as github from '@actions/github'
 import translate, {getCode} from 'google-translate-api-x'
 import franc from 'franc-min'
 import langs from 'langs'
+import {syncTranslation} from './pr-translation'
 import {getBotCredentials} from './github-auth'
 import {
   getCjkLanguageOverride,
@@ -97,6 +98,10 @@ export function shouldHandleEvent(
   action: string | undefined
 ): boolean {
   return (
+    ((eventName === 'pull_request_target' || eventName === 'pull_request') &&
+      (action === 'opened' || action === 'edited')) ||
+    (eventName === 'pull_request_review' &&
+      (action === 'submitted' || action === 'edited')) ||
     (eventName === ISSUE_COMMENT_EVENT && action === 'created') ||
     (eventName === ISSUES_EVENT && action === 'opened') ||
     (eventName === REVIEW_COMMENT_EVENT && action === 'created')
@@ -240,36 +245,74 @@ export async function run(): Promise<void> {
   try {
     const commentIdInput = core.getInput('REVIEW_COMMENT_ID')
     const pullNumberInput = core.getInput('REVIEW_PULL_NUMBER')
-    const byCommentId = commentIdInput !== '' || pullNumberInput !== ''
+    const reviewInput = core.getInput('REVIEW_ID')
+    const explicit = !!(reviewInput || commentIdInput || pullNumberInput)
+    const byCommentId = !!commentIdInput
     const commentId = Number(commentIdInput)
     const pullNumber = Number(pullNumberInput)
     if (
-      !byCommentId &&
+      !explicit &&
       !shouldHandleEvent(
         github.context.eventName,
         github.context.payload.action
       )
     ) {
       core.info(
-        `The action only supports issue_comment(created), issues(opened), and pull_request_review_comment(created); received ${github.context.eventName}(${github.context.payload.action}), return`
+        `Unsupported event: ${github.context.eventName}(${github.context.payload.action}), return`
       )
       return
     }
 
     if (
-      byCommentId &&
-      (![commentIdInput, pullNumberInput].every(input =>
-        /^[1-9][0-9]*$/u.test(input)
-      ) ||
-        !Number.isSafeInteger(commentId) ||
+      explicit &&
+      ((!!reviewInput && byCommentId) ||
+        ![commentIdInput || reviewInput, pullNumberInput].every(input =>
+          /^[1-9][0-9]*$/u.test(input)
+        ) ||
+        !Number.isSafeInteger(Number(commentIdInput || reviewInput)) ||
         !Number.isSafeInteger(pullNumber))
     ) {
       throw new Error(
-        'REVIEW_COMMENT_ID and REVIEW_PULL_NUMBER must both be positive integer IDs.'
+        'Exactly one of REVIEW_COMMENT_ID or REVIEW_ID and REVIEW_PULL_NUMBER must both be positive integer IDs.'
       )
     }
 
+    const {eventName, payload} = github.context
+    const isDescription =
+      eventName === 'pull_request_target' || eventName === 'pull_request'
+    if (
+      !explicit &&
+      isDescription &&
+      payload.action === 'edited' &&
+      !payload.changes?.body
+    )
+      return
     const {token: botToken, login} = getBotCredentials()
+    if (
+      reviewInput ||
+      (!explicit && (isDescription || eventName === 'pull_request_review'))
+    ) {
+      const client = github.getOctokit(botToken)
+      const config = getLanguageConfig(
+        core.getInput('PRIMARY_LANGUAGE'),
+        core.getInput('SECONDARY_LANGUAGE')
+      )
+      const skip = core.getInput('SKIP_BOT_AUTHORS')
+      await syncTranslation(client, {
+        pull: explicit ? pullNumber : payload.pull_request?.number ?? 0,
+        review: explicit
+          ? Number(reviewInput)
+          : isDescription
+          ? undefined
+          : payload.review?.id ?? 0,
+        login: login || (await client.request('GET /user')).data.login,
+        note: core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE,
+        skipBots: skip === '' || isInputEnabled(skip),
+        target: text => getTranslationTarget(text, config),
+        sanitize: neutralizeCodexMentions
+      })
+      return
+    }
     let octokit: Octokit | null = byCommentId
       ? github.getOctokit(botToken)
       : null
@@ -550,7 +593,7 @@ export function getDetectedLanguage(body: string): string | null {
     detectResult === undefined ||
     detectResult === null
   ) {
-    core.warning(`Can not detect the undetermined comment body: ${body}`)
+    core.warning(`Unable to detect the content language.`)
     return null
   }
   core.info(`Detect comment body language result is: ${detectResult}`)

@@ -1,15 +1,22 @@
 name: 'Issues and PRs Translator'
-description: 'The action for translating issues, PR conversation comments, and PR review comments between configured languages.'
+description: 'The action for translating issues, PR descriptions, reviews, and comments between configured languages.'
 branding:
   icon: 'disc'
   color: 'orange'
 author: 'tisfeng'
 inputs:
+  REVIEW_ID:
+    description: 'Submitted pull request review ID. Mutually exclusive with REVIEW_COMMENT_ID.'
+    required: false
+  SKIP_BOT_AUTHORS:
+    description: 'Skip bot-authored PR descriptions and review summaries.'
+    default: 'true'
+    required: false
   REVIEW_COMMENT_ID:
     description: 'Optional ID of a review comment to fetch and translate from this repository.'
     required: false
   REVIEW_PULL_NUMBER:
-    description: 'Pull request number required with REVIEW_COMMENT_ID.'
+    description: 'Pull request number required with REVIEW_COMMENT_ID or REVIEW_ID.'
     required: false
   BOT_GITHUB_TOKEN:
     description: 'Optional custom bot token. Overrides the workflow token. No built-in bot credential is provided.'

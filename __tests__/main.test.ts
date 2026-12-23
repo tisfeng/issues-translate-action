@@ -106,7 +106,7 @@ describe('issues translate action helpers', () => {
     expect(shouldHandleEvent('pull_request_review_comment', 'edited')).toBe(
       false
     )
-    expect(shouldHandleEvent('pull_request', 'opened')).toBe(false)
+    expect(shouldHandleEvent('pull_request', 'opened')).toBe(true)
   })
 
   describe('explicit review comment translation', () => {
