@@ -1,6 +1,6 @@
 # Issues Translate Action  
 
-按配置语言实时翻译 issue、PR Conversation 评论以及 PR Files changed 代码评论的 action。
+按配置语言翻译 issue、PR 正文、审查总评、对话评论和代码行评。
 
 
 ## 快速使用    
@@ -30,7 +30,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.11.0
         with:
           IS_MODIFY_TITLE: false
           # 非必须，默认 false。设为 true 时直接修改翻译后的 issue 标题。
@@ -44,6 +44,43 @@ jobs:
 ````
 
 当触发事件是 `pull_request_review_comment` 时，action 会直接在对应的 Files changed review thread 里回复翻译内容。
+
+### PR 正文和审查总评
+
+以下独立工作流适合正文和有写权限的总评事件。正文也可改用 `pull_request` 的相同活动类型，二选一。
+标题或基准分支单独变更时跳过。译文作为普通 PR 评论发布，注明原文链接、作者和总评状态，
+超过 1,000 个 UTF-16 代码单元时折叠。不会修改 PR 标题、原文或审批。
+
+```yaml
+name: Translate PR content
+on:
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+permissions:
+  pull-requests: write
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
+      cancel-in-progress: false
+    steps:
+      - uses: tisfeng/issues-translate-action@v2.11.0
+        with:
+          SKIP_BOT_AUTHORS: 'true'
+```
+
+默认跳过机器人作者，设为 `false` 可允许其他机器人，始终跳过自己。忽略隐藏 HTML 注释、
+仅标题和未勾选任务组成的模板。代码、链接地址、图片等保留在本地，可见文本按语言配置送往 Google 翻译。
+编辑后更新同一机器人评论，清空或不再需要翻译时移除对应译文。翻译失败保留旧译文。
+GitHub 评论写入没有原子更新或创建操作，请按来源串行执行，共用同一个分组，防止并发覆盖。
+
+fork 总评请用只读任务采集 ID，在默认分支的 `workflow_run` 校验上游工作流、事件、成功状态与制品来源后，
+向上面的步骤传入 `REVIEW_ID` 和 `REVIEW_PULL_NUMBER`。两者必须为正整数，不能同时传 `REVIEW_COMMENT_ID`。
+Action 会从当前仓库重新获取总评，校验所属 PR 和提交状态。只传数字，不信任制品中的正文或作者。
+特权任务不要检出或执行 PR 代码、执行制品或将不可信值插入 shell。
 
 ### 语言路由
 
@@ -117,7 +154,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.11.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # 非必须，填写您的机器人github账户token

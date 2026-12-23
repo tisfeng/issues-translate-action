@@ -1,6 +1,6 @@
 # Issues Translate Action  
 
-The action for translating issues, PR conversation comments, and PR review comments between configured languages.
+Translate issues, PR descriptions, reviews, conversation comments and inline review comments between configured languages.
 
 [中文文档](README_CN.md)   
 
@@ -32,7 +32,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.11.0
         with:
           IS_MODIFY_TITLE: false
           # Optional, default false. If true, update a translated issue title directly.
@@ -46,6 +46,49 @@ jobs:
 ```` 
 
 When the trigger comes from `pull_request_review_comment`, the action replies in the same Files changed review thread with the translated content.
+
+### PR descriptions and reviews
+
+Use this separate workflow for descriptions and reviews with write access.
+For descriptions, choose either `pull_request_target` or `pull_request` with the same activity types.
+Title-only and base-only edits are ignored. A regular PR comment links to the source and names
+the author and review state. Translations over 1,000 UTF-16 units collapse. PR titles, original
+text and approvals stay intact.
+
+```yaml
+name: Translate PR content
+on:
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+permissions:
+  pull-requests: write
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
+      cancel-in-progress: false
+    steps:
+      - uses: tisfeng/issues-translate-action@v2.11.0
+        with:
+          SKIP_BOT_AUTHORS: 'true'
+```
+
+Bot authors are skipped by default. Set `SKIP_BOT_AUTHORS: 'false'` to allow other bots.
+Self-authored content is always skipped. HTML comments and templates containing only headings
+and unchecked tasks are ignored. Code, link targets and images stay local. Visible prose goes
+to Google Translate. Edits update the same bot comment. Clearing the source or editing it out of
+scope removes its translation. Translation failures leave the previous reply in place.
+Use the same concurrency group per source across workflows because comment upserts are non-atomic.
+
+For fork reviews, collect IDs in a read-only job. In a default-branch `workflow_run` job, verify the
+upstream workflow, event, success and artifact provenance. Pass positive integers `REVIEW_ID` and
+`REVIEW_PULL_NUMBER` to the step above. Omit `REVIEW_COMMENT_ID`. The action fetches the submitted
+review from the current repository and checks PR ownership. Pass only IDs. Never trust artifact
+text or author fields, check out or run PR code, execute artifacts or interpolate untrusted values
+into shell scripts in a privileged job.
 
 ### Language routing
 
@@ -129,7 +172,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.11.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # Required, input your bot github token

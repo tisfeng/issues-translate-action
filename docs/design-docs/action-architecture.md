@@ -43,3 +43,16 @@
   必须重新打包。
 - 当前 `.github/workflows/action-test.yml` 会在真实 GitHub 事件中运行本 Action；它不是
   无副作用的常规 CI。
+
+## PR 正文和总评同步
+
+`pull_request_target` 或 `pull_request` 的 opened、正文 edited，以及 `pull_request_review`
+的 submitted、edited 进入 [PR 同步模块](../../src/pr-translation.ts)。显式入口使用
+`REVIEW_PULL_NUMBER` 配合 `REVIEW_ID`（总评）或 `REVIEW_COMMENT_ID`（原有行评），两种 ID 互斥。
+同步模块只从当前仓库读取原文，校验总评 ID、所属仓库、PR 和提交状态。默认过滤 Bot 和自身。
+
+[Markdown 解析](../../src/pr-markdown.ts) 使用 Lezer 的 GFM 语法树定位代码、图片和链接目标，
+排除隐藏注释。仅对正文片段执行语言路由和分批翻译，保留原结构。原有事件仍翻译完整 Markdown。
+普通 PR 评论首行记录来源和原文、状态、目标语言与说明的摘要。分页匹配作者登录名和标记，
+重复执行复用已有译文。写前重读来源，创建后复查并保留最早的评论，清空时删除对应译文。
+消费端按来源串行化以覆盖读取和写入间的竞态窗口。整个过程不修改 PR、审批或行评线程。

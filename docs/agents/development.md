@@ -21,7 +21,7 @@
 ### 事件与输入
 
 - 自动处理 `issue_comment(created)`、`issues(opened)` 与
-  `pull_request_review_comment(created)`，也支持显式传入行内评论和 PR 的 ID；
+  `pull_request_review_comment(created)`，也支持 PR 正文、总评及按 ID 获取总评或行评；
   事件筛选和 payload 解析以
   [`src/main.ts`](../../src/main.ts) 为事实源。
 - 输入以 [`action.yml`](../../action.yml) 为准。
@@ -31,7 +31,7 @@
 
 ### 外部写入与运行时边界
 
-- Action 可创建 issue 评论、回复 PR review thread，并在 `IS_MODIFY_TITLE` 启用时修改 issue
+- Action 可创建 issue 评论、同步自己发布的 PR 正文及总评译文、回复 PR review thread，并在 `IS_MODIFY_TITLE` 启用时修改 issue
   标题；本地测试默认使用 mocked GitHub client、翻译服务与语言检测器。
 - 未经用户明确授权，不创建真实 Issue/评论、不触发真实 workflow、不修改标题，也不对外部翻译
   服务发起真实请求。静态验证与真实服务验证必须分开报告。
