@@ -19,20 +19,23 @@ Action 不再内置公共机器人凭据。`github-token` 默认是 `${{ github.
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.11.0
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           IS_MODIFY_TITLE: false
           # Optional, default false. If true, update a translated issue title directly.
@@ -46,6 +49,20 @@ jobs:
 ```` 
 
 When the trigger comes from `pull_request_review_comment`, the action replies in the same Files changed review thread with the translated content.
+
+### Edits and existing translations
+
+Serialize creation and edits by source. The action reads the latest text and updates only the
+translator's own matching replies. It removes obsolete translations when no text needs translation
+and keeps them on failure. Comments by other bots remain eligible. Keep the same translator account.
+On edits without a match, an unmarked reply by that account that may postdate the source in the conversation or review thread
+blocks creation to avoid duplicates. After verifying ownership and source, prepend this line to an
+old translation. Replace 42 with the issue number, or replace `issue:42` with `issue-comment:<id>`
+or `review-comment:<id>` using the original comment ID. The next edit refreshes the digest.
+
+```html
+<!-- issues-translate-action:issue:42:0000000000000000000000000000000000000000000000000000000000000000 -->
+```
 
 ### PR descriptions and reviews
 
@@ -71,7 +88,7 @@ jobs:
       group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
       cancel-in-progress: false
     steps:
-      - uses: tisfeng/issues-translate-action@v2.11.0
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           SKIP_BOT_AUTHORS: 'true'
 ```
@@ -126,13 +143,14 @@ combined translation after every segment succeeds.
 
 Pass `REVIEW_COMMENT_ID` and `REVIEW_PULL_NUMBER` together to translate a
 review comment from the current repository. This mode fetches the original
-comment from GitHub and posts the translation in the same thread. Reruns skip
-comments that already have a reply from the translation bot for that ID.
+comment from GitHub and posts the translation in the same thread. Reruns skip unchanged translations.
 
 For fork PRs, a read-only workflow can collect the IDs and a separate
 `workflow_run` job on the default branch can pass them to this action with
-`pull-requests: write`. Pass only the IDs across workflows and fetch the
-comment through GitHub in the publishing job.
+`pull-requests: write`. Pass the validated original action
+(`created` or `edited`) as `REVIEW_COMMENT_ACTION` alongside the ID inputs. If omitted, the action
+checks for unmarked replies conservatively. Serialize by source comment ID and fetch the comment
+through GitHub in the publishing job.
 
 ### Codex mentions in translated comments
 
@@ -159,20 +177,23 @@ the original command manually when you intend to invoke Codex.
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.11.0
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # Required, input your bot github token
