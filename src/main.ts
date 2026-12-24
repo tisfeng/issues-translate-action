@@ -3,6 +3,8 @@ import * as github from '@actions/github'
 import translate, {getCode} from 'google-translate-api-x'
 import franc from 'franc-min'
 import langs from 'langs'
+import {syncReply} from './sync-reply'
+import {CommentSource, readCommentSource} from './comment-source'
 import {syncTranslation} from './pr-translation'
 import {getBotCredentials} from './github-auth'
 import {
@@ -33,56 +35,6 @@ const LANGUAGE_DETECTION_ALIASES: Record<string, string[]> = {
   'zh-tw': ['cmn', 'zho']
 }
 
-type Octokit = ReturnType<typeof github.getOctokit>
-
-interface GithubUser {
-  login: string
-}
-
-interface GithubIssue {
-  number: number
-  title?: string | null
-  body?: string | null
-  user: GithubUser
-  html_url?: string
-}
-
-interface GithubComment {
-  id: number
-  body: string | null
-  user: GithubUser
-  html_url?: string
-  in_reply_to_id?: number
-}
-
-interface GithubPullRequest {
-  number: number
-  html_url?: string
-}
-
-interface IssueCommentTarget {
-  kind: 'issue'
-  issueNumber: number
-  htmlUrl?: string
-}
-
-interface ReviewCommentTarget {
-  kind: 'pull_request_review_comment'
-  pullNumber: number
-  commentId: number
-  htmlUrl?: string
-}
-
-type CommentTarget = IssueCommentTarget | ReviewCommentTarget
-
-interface TranslationContext {
-  issueNumber: number
-  issueUser: string
-  originComment: string | null
-  originTitle: string | null
-  commentTarget: CommentTarget
-}
-
 export interface NormalizedLanguage {
   translateCode: string
   detectionCodes: string[]
@@ -102,90 +54,13 @@ export function shouldHandleEvent(
       (action === 'opened' || action === 'edited')) ||
     (eventName === 'pull_request_review' &&
       (action === 'submitted' || action === 'edited')) ||
-    (eventName === ISSUE_COMMENT_EVENT && action === 'created') ||
-    (eventName === ISSUES_EVENT && action === 'opened') ||
-    (eventName === REVIEW_COMMENT_EVENT && action === 'created')
+    (eventName === ISSUE_COMMENT_EVENT &&
+      (action === 'created' || action === 'edited')) ||
+    (eventName === ISSUES_EVENT &&
+      (action === 'opened' || action === 'edited')) ||
+    (eventName === REVIEW_COMMENT_EVENT &&
+      (action === 'created' || action === 'edited'))
   )
-}
-
-export function getTranslationContext(
-  context: typeof github.context
-): TranslationContext | null {
-  const payload = context.payload as Record<string, unknown>
-
-  if (context.eventName === ISSUE_COMMENT_EVENT) {
-    const issue = payload.issue as GithubIssue
-    const comment = payload.comment as GithubComment
-    return {
-      issueNumber: issue.number,
-      issueUser: comment.user.login,
-      originComment: comment.body,
-      originTitle: null,
-      commentTarget: {
-        kind: 'issue',
-        issueNumber: issue.number,
-        htmlUrl: comment.html_url ?? issue.html_url
-      }
-    }
-  }
-
-  if (context.eventName === REVIEW_COMMENT_EVENT) {
-    const pullRequest = payload.pull_request as GithubPullRequest
-    const comment = payload.comment as GithubComment
-    return reviewTranslationContext(pullRequest, comment)
-  }
-
-  if (context.eventName === ISSUES_EVENT) {
-    const issue = payload.issue as GithubIssue
-    return {
-      issueNumber: issue.number,
-      issueUser: issue.user.login,
-      originComment: issue.body ?? null,
-      originTitle: issue.title ?? null,
-      commentTarget: {
-        kind: 'issue',
-        issueNumber: issue.number,
-        htmlUrl: issue.html_url
-      }
-    }
-  }
-
-  return null
-}
-
-function reviewTranslationContext(
-  pullRequest: GithubPullRequest,
-  comment: GithubComment
-): TranslationContext {
-  return {
-    issueNumber: pullRequest.number,
-    issueUser: comment.user.login,
-    originComment: comment.body,
-    originTitle: null,
-    commentTarget: {
-      kind: 'pull_request_review_comment',
-      pullNumber: pullRequest.number,
-      commentId: comment.in_reply_to_id ?? comment.id,
-      htmlUrl: comment.html_url ?? pullRequest.html_url
-    }
-  }
-}
-
-async function fetchReviewTranslationContext(
-  pullNumber: number,
-  commentId: number,
-  octokit: Octokit
-): Promise<TranslationContext> {
-  const {owner, repo} = github.context.repo
-  const {data: comment} = await octokit.rest.pulls.getReviewComment({
-    owner,
-    repo,
-    comment_id: commentId
-  })
-  if (!comment.pull_request_url.endsWith(`/pulls/${pullNumber}`)) {
-    throw new Error('The review comment does not belong to REVIEW_PULL_NUMBER.')
-  }
-  return reviewTranslationContext({number: pullNumber}, comment)
 }
 
 export function buildTranslateBody(
@@ -246,6 +121,14 @@ export async function run(): Promise<void> {
     const commentIdInput = core.getInput('REVIEW_COMMENT_ID')
     const pullNumberInput = core.getInput('REVIEW_PULL_NUMBER')
     const reviewInput = core.getInput('REVIEW_ID')
+    const commentAction = core.getInput('REVIEW_COMMENT_ACTION')
+    if (
+      commentAction &&
+      (!commentIdInput || !['created', 'edited'].includes(commentAction))
+    )
+      throw new Error(
+        'REVIEW_COMMENT_ACTION requires REVIEW_COMMENT_ID and must be created or edited.'
+      )
     const explicit = !!(reviewInput || commentIdInput || pullNumberInput)
     const byCommentId = !!commentIdInput
     const commentId = Number(commentIdInput)
@@ -313,206 +196,225 @@ export async function run(): Promise<void> {
       })
       return
     }
-    let octokit: Octokit | null = byCommentId
-      ? github.getOctokit(botToken)
-      : null
-    const translationContext = octokit
-      ? await fetchReviewTranslationContext(pullNumber, commentId, octokit)
-      : getTranslationContext(github.context)
-    if (translationContext === null) {
-      core.warning(
-        'Can not resolve the translation context from the event payload.'
-      )
+    const kind =
+      byCommentId || eventName === REVIEW_COMMENT_EVENT
+        ? 'review-comment'
+        : eventName === ISSUES_EVENT
+        ? 'issue'
+        : 'issue-comment'
+    const number = byCommentId
+      ? pullNumber
+      : (payload.issue ?? payload.pull_request)?.number ?? 0
+    const id = byCommentId
+      ? commentId
+      : kind === 'issue'
+      ? number
+      : payload.comment?.id ?? 0
+    const edited = byCommentId
+      ? commentAction === 'edited'
+      : payload.action === 'edited'
+    const author =
+      kind === 'issue'
+        ? payload.issue?.user?.login
+        : payload.comment?.user?.login
+    if (!byCommentId && login && author?.toLowerCase() === login.toLowerCase())
       return
-    }
-
-    const {
-      issueNumber,
-      issueUser,
-      originComment,
-      originTitle,
-      commentTarget
-    } = translationContext
-
-    let botLoginName = login
-
-    if (botLoginName === '') {
-      octokit = octokit ?? github.getOctokit(botToken)
-      const botInfo = await octokit.request('GET /user')
-      botLoginName = botInfo.data.login
-    }
-    if (botLoginName.toLowerCase() === issueUser.toLowerCase()) {
-      core.info(
-        `The comment user is bot ${botLoginName} himself, ignore return.`
-      )
-      return
-    }
-
-    const reviewMarker = byCommentId
-      ? `<!-- issues-translate-action:review-comment:${commentId} -->\n`
-      : ''
-    if (octokit && byCommentId) {
-      const comments = octokit.paginate.iterator(
-        octokit.rest.pulls.listReviewComments,
-        {...github.context.repo, pull_number: pullNumber, per_page: 100}
-      )
-      for await (const {data} of comments) {
-        if (
-          data.some(
-            comment =>
-              comment.user.login.toLowerCase() === botLoginName.toLowerCase() &&
-              comment.body.startsWith(reviewMarker)
-          )
-        ) {
-          core.info('The review comment already has a translation.')
-          return
-        }
-      }
-    }
-
-    let botNote = DEFAULT_BOT_NOTE
+    const client = github.getOctokit(botToken)
+    const bot = login || (await client.request('GET /user')).data.login
+    if (!bot) throw new Error('Missing bot login.')
+    if (!byCommentId && author?.toLowerCase() === bot.toLowerCase()) return
+    const read = async (): Promise<CommentSource> =>
+      readCommentSource(client, kind, number, id)
+    const botNote = core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE
     const isModifyTitle = isInputEnabled(core.getInput('IS_MODIFY_TITLE'))
     const languageConfig = getLanguageConfig(
       core.getInput('PRIMARY_LANGUAGE'),
       core.getInput('SECONDARY_LANGUAGE')
     )
-    const commentTargetLanguage = getTranslationTarget(
-      originComment,
-      languageConfig
-    )
-    const titleTargetLanguage = getTranslationTarget(
-      originTitle,
-      languageConfig
-    )
-    let needCommitComment = commentTargetLanguage !== null
-    let needCommitTitle = titleTargetLanguage !== null
-
-    if (!needCommitTitle && !needCommitComment) {
-      core.info('Detect the issue do not need translated, return.')
-      return
-    }
-
-    const customBotMessage = core.getInput('CUSTOM_BOT_NOTE').trim()
-    if (customBotMessage !== '') {
-      botNote = customBotMessage
-    }
-
-    let translateComment: string | null = null
-    let translateTitle: string | null = null
-    const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`
-
-    if (
-      needCommitComment &&
-      needCommitTitle &&
-      commentTargetLanguage !== null &&
-      commentTargetLanguage === titleTargetLanguage &&
-      combinedOrigin.length <= MAX_TRANSLATION_LENGTH
-    ) {
-      const translateTmp = await translateIssueOrigin(
-        combinedOrigin,
-        commentTargetLanguage
-      )
-      if (translateTmp === '') {
-        core.warning(
-          'The translated content is empty or unchanged, ignore return.'
-        )
-        return
+    // A first translation may race an edit before any marker exists.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let changed = false
+      const source = await read()
+      if (source.author.toLowerCase() === bot.toLowerCase()) return
+      const snapshot = JSON.stringify(source)
+      const fresh = async (): Promise<boolean> => {
+        changed = JSON.stringify(await read()) !== snapshot
+        return !changed
       }
-      const translateBody = translateTmp.split(COMMENT_TITLE_SEPARATOR)
-
-      if (translateBody.length !== DUAL_PART_TRANSLATION) {
-        core.setFailed(
-          `Translation failed: unexpected number of parts in translated body. Expected 2 parts, got ${translateBody.length}.`
+      const originComment = source.body
+      // Never translate a bot-modified title back on an edit or delayed rerun.
+      const originTitle =
+        isModifyTitle && (edited || source.title !== payload.issue?.title)
+          ? null
+          : source.title
+      const commentTargetLanguage =
+        originComment &&
+        /\p{L}/u.test(
+          getLanguageDetectionText(
+            originComment.replace(/<!--[\s\S]*?-->/gu, '')
+          )
         )
-        return
-      }
-
-      translateComment = hasMeaningfulTranslation(
-        originComment ?? '',
-        translateBody[0]
-      )
-        ? translateBody[0].trim()
-        : ''
-      translateTitle = hasMeaningfulTranslation(
-        originTitle ?? '',
-        translateBody[1]
-      )
-        ? translateBody[1].trim()
-        : ''
-    } else {
-      if (needCommitComment && commentTargetLanguage !== null) {
-        translateComment = await translateIssueOrigin(
-          originComment ?? '',
-          commentTargetLanguage
-        )
-      }
-      if (needCommitTitle && titleTargetLanguage !== null) {
-        translateTitle = await translateIssueOrigin(
-          originTitle ?? '',
+          ? getTranslationTarget(originComment, languageConfig)
+          : null
+      const titleTargetLanguage = originTitle?.trim()
+        ? getTranslationTarget(originTitle, languageConfig)
+        : null
+      let titleToWrite: string | null = null
+      const result = await syncReply(client, {
+        sourceCreatedAt: source.createdAt,
+        key: `${kind}:${id}`,
+        number,
+        thread: source.thread,
+        login: bot,
+        protectLegacy: edited || (byCommentId && !commentAction),
+        fingerprint: [
+          snapshot,
+          commentTargetLanguage,
+          titleTargetLanguage,
+          botNote,
+          isModifyTitle
+        ],
+        fresh,
+        render: async () => {
+          if (!commentTargetLanguage && !titleTargetLanguage) return null
+          const parts = await translateParts(
+            originComment,
+            originTitle,
+            commentTargetLanguage,
+            titleTargetLanguage
+          )
+          if (!parts) return
+          if (isModifyTitle) titleToWrite = parts.title
+          const body = buildTranslateBody(
+            parts.comment,
+            parts.title,
+            !!parts.comment,
+            !!parts.title,
+            isModifyTitle,
+            botNote
+          )
+          return body === null ? null : neutralizeCodexMentions(body)
+        }
+      })
+      // A previous run may have published the reply before its title write failed.
+      if (
+        result === 'current' &&
+        isModifyTitle &&
+        originTitle &&
+        titleTargetLanguage
+      ) {
+        titleToWrite = await translateIssueOrigin(
+          originTitle,
           titleTargetLanguage
         )
       }
+      if (!changed && titleToWrite && (await fresh())) {
+        await client.rest.issues.update({
+          ...github.context.repo,
+          issue_number: number,
+          title: titleToWrite
+        })
+      }
+      if (!changed || edited) break
     }
+    core.setOutput('complete time', new Date().toTimeString())
+  } catch (error: unknown) {
+    core.setFailed(formatTranslationError(error))
+  }
+}
 
-    if (translateComment === '' || translateComment === originComment) {
-      needCommitComment = false
-      translateComment = null
-    }
-    if (translateTitle === '' || translateTitle === originTitle) {
-      needCommitTitle = false
-      translateTitle = null
-    }
-    if (!needCommitTitle && !needCommitComment) {
+async function translateParts(
+  originComment: string | null,
+  originTitle: string | null,
+  commentTargetLanguage: string | null,
+  titleTargetLanguage: string | null
+): Promise<{comment: string | null; title: string | null} | undefined> {
+  let needCommitComment = commentTargetLanguage !== null
+  let needCommitTitle = titleTargetLanguage !== null
+
+  let translateComment: string | null = null
+  let translateTitle: string | null = null
+  const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`
+
+  if (
+    needCommitComment &&
+    needCommitTitle &&
+    commentTargetLanguage !== null &&
+    commentTargetLanguage === titleTargetLanguage &&
+    combinedOrigin.length <= MAX_TRANSLATION_LENGTH
+  ) {
+    const translateTmp = await translateIssueOrigin(
+      combinedOrigin,
+      commentTargetLanguage
+    )
+    if (translateTmp === '') {
       core.warning(
         'The translated content is empty or unchanged, ignore return.'
       )
       return
     }
+    const translateBody = translateTmp.split(COMMENT_TITLE_SEPARATOR)
 
-    if (
-      (needCommitComment && translateComment === null) ||
-      (needCommitTitle && translateTitle === null)
-    ) {
+    if (translateBody.length !== DUAL_PART_TRANSLATION) {
       core.setFailed(
-        'Translation failed: a translated part is missing after target language selection.'
+        `Translation failed: unexpected number of parts in translated body. Expected 2 parts, got ${translateBody.length}.`
       )
       return
     }
 
-    if (octokit === null) {
-      octokit = github.getOctokit(botToken)
-    }
-
-    const translateCommentBody = buildTranslateBody(
-      translateComment,
-      translateTitle,
-      needCommitComment,
-      needCommitTitle,
-      isModifyTitle,
-      botNote
+    if (translateBody.some(part => !part.trim()))
+      throw new Error('Translation failed: missing title or body.')
+    translateComment = hasMeaningfulTranslation(
+      originComment ?? '',
+      translateBody[0]
     )
-
-    const safeTranslateCommentBody =
-      translateCommentBody === null
-        ? null
-        : neutralizeCodexMentions(translateCommentBody)
-
-    if (isModifyTitle && translateTitle !== null && needCommitTitle) {
-      await modifyTitle(issueNumber, translateTitle, octokit)
-    }
-
-    if (safeTranslateCommentBody !== null) {
-      await createComment(
-        commentTarget,
-        reviewMarker + safeTranslateCommentBody,
-        octokit
+      ? translateBody[0].trim()
+      : ''
+    translateTitle = hasMeaningfulTranslation(
+      originTitle ?? '',
+      translateBody[1]
+    )
+      ? translateBody[1].trim()
+      : ''
+  } else {
+    if (needCommitComment && commentTargetLanguage !== null) {
+      translateComment = await translateIssueOrigin(
+        originComment ?? '',
+        commentTargetLanguage
       )
     }
-
-    core.setOutput('complete time', new Date().toTimeString())
-  } catch (error: unknown) {
-    core.setFailed(formatTranslationError(error))
+    if (needCommitTitle && titleTargetLanguage !== null) {
+      translateTitle = await translateIssueOrigin(
+        originTitle ?? '',
+        titleTargetLanguage
+      )
+    }
   }
+
+  if (translateComment === '' || translateComment === originComment) {
+    needCommitComment = false
+    translateComment = null
+  }
+  if (translateTitle === '' || translateTitle === originTitle) {
+    needCommitTitle = false
+    translateTitle = null
+  }
+  if (!needCommitTitle && !needCommitComment) {
+    core.warning('The translated content is empty or unchanged, ignore return.')
+    return
+  }
+
+  if (
+    (needCommitComment && translateComment === null) ||
+    (needCommitTitle && translateTitle === null)
+  ) {
+    core.setFailed(
+      'Translation failed: a translated part is missing after target language selection.'
+    )
+    return
+  }
+
+  return {comment: translateComment, title: translateTitle}
 }
 
 export function getLanguageConfig(
@@ -629,6 +531,8 @@ export async function translateIssueOrigin(
   }
   if (body.length <= MAX_TRANSLATION_LENGTH) {
     const response = await translate(body, options)
+    if (!response.text.trim())
+      throw new Error('Translation failed: empty result for a text segment.')
     return hasMeaningfulTranslation(body, response.text) ? response.text : ''
   }
 
@@ -704,61 +608,6 @@ function normalizeLanguage(
       new Set([language?.['3'] ?? languageCode, ...aliases])
     )
   }
-}
-
-async function createComment(
-  commentTarget: CommentTarget,
-  body: string,
-  octokit: Octokit
-): Promise<void> {
-  const {owner, repo} = github.context.repo
-
-  if (commentTarget.kind === 'pull_request_review_comment') {
-    await octokit.request(
-      'POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies',
-      {
-        owner,
-        repo,
-        pull_number: commentTarget.pullNumber,
-        comment_id: commentTarget.commentId,
-        body
-      }
-    )
-    core.info(
-      `Posted translated review comment to ${commentTarget.htmlUrl ?? ''}.`
-    )
-    return
-  }
-
-  await octokit.rest.issues.createComment({
-    owner,
-    repo,
-    issue_number: commentTarget.issueNumber,
-    body
-  })
-  core.info(
-    `complete to push translate issue comment: ${body} in ${
-      commentTarget.htmlUrl ?? ''
-    } `
-  )
-}
-
-async function modifyTitle(
-  issueNumber: number,
-  title: string,
-  octokit: Octokit
-): Promise<void> {
-  const {owner, repo} = github.context.repo
-  const issueUrl = github.context.payload.issue?.html_url ?? ''
-  await octokit.rest.issues.update({
-    owner,
-    repo,
-    issue_number: issueNumber,
-    title
-  })
-  core.info(
-    `complete to modify translate issue title: ${title} in ${issueUrl} `
-  )
 }
 
 if (require.main === module) {

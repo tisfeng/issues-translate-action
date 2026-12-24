@@ -12,6 +12,9 @@ inputs:
     description: 'Skip bot-authored PR descriptions and review summaries.'
     default: 'true'
     required: false
+  REVIEW_COMMENT_ACTION:
+    description: 'Original review comment action with REVIEW_COMMENT_ID (created or edited). Omit to check for unmarked legacy replies conservatively.'
+    required: false
   REVIEW_COMMENT_ID:
     description: 'Optional ID of a review comment to fetch and translate from this repository.'
     required: false

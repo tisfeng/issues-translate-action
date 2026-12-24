@@ -51,7 +51,6 @@ import {
   getLanguageConfig,
   getLanguageDetectionText,
   getTranslationTarget,
-  getTranslationContext,
   isInputEnabled,
   isEnglishText,
   neutralizeCodexMentions,
@@ -102,9 +101,9 @@ describe('issues translate action helpers', () => {
     expect(shouldHandleEvent('pull_request_review_comment', 'created')).toBe(
       true
     )
-    expect(shouldHandleEvent('issue_comment', 'edited')).toBe(false)
+    expect(shouldHandleEvent('issue_comment', 'edited')).toBe(true)
     expect(shouldHandleEvent('pull_request_review_comment', 'edited')).toBe(
-      false
+      true
     )
     expect(shouldHandleEvent('pull_request', 'opened')).toBe(true)
   })
@@ -137,14 +136,17 @@ describe('issues translate action helpers', () => {
       })
       const listReviewComments = jest.fn()
       const iterator = jest.fn().mockReturnValue([{data: []}])
+      const updateReviewComment = jest.fn()
       const request = jest.fn().mockResolvedValue({})
       mockedGithub.getOctokit.mockReturnValue(({
         request,
-        rest: {pulls: {getReviewComment, listReviewComments}},
+        rest: {
+          pulls: {getReviewComment, listReviewComments, updateReviewComment}
+        },
         paginate: {iterator}
       } as unknown) as ReturnType<typeof github.getOctokit>)
       mockedTranslate.mockResolvedValue({text: 'Please check this change.'})
-      return {getReviewComment, iterator, request}
+      return {getReviewComment, iterator, request, updateReviewComment}
     }
 
     test('fetches the original reply and posts the translation under the thread root', async () => {
@@ -169,20 +171,24 @@ describe('issues translate action helpers', () => {
           pull_number: 7,
           comment_id: 42,
           body: expect.stringMatching(
-            /^<!-- issues-translate-action:review-comment:99 -->[\s\S]*Please check this change\./u
+            /^<!-- issues-translate-action:review-comment:99:[0-9a-f]{64} -->[\s\S]*Please check this change\./u
           )
         }
       )
       expect(mockedCore.setFailed).not.toHaveBeenCalled()
     })
 
-    test('skips a translation that the bot posted on a previous run', async () => {
-      const {iterator, request} = setUpReviewComment()
+    test('migrates a legacy marked reply on edit in its original thread', async () => {
+      const {iterator, request, updateReviewComment} = setUpReviewComment({
+        REVIEW_COMMENT_ACTION: 'edited'
+      })
       iterator.mockReturnValue([
         {data: []},
         {
           data: [
             {
+              id: 123,
+              in_reply_to_id: 42,
               body:
                 '<!-- issues-translate-action:review-comment:99 -->\nTranslated.',
               user: {login: 'github-actions[bot]'}
@@ -193,8 +199,53 @@ describe('issues translate action helpers', () => {
 
       await run()
 
-      expect(mockedTranslate).not.toHaveBeenCalled()
+      expect(updateReviewComment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comment_id: 123,
+          body: expect.stringContaining('review-comment:99:')
+        })
+      )
       expect(request).not.toHaveBeenCalled()
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+
+    test('shares the marked thread reply between direct edits and ID reruns', async () => {
+      const {iterator, request, updateReviewComment} = setUpReviewComment({
+        REVIEW_COMMENT_ID: '',
+        REVIEW_PULL_NUMBER: ''
+      })
+      Object.assign(github.context, {
+        eventName: 'pull_request_review_comment',
+        payload: {
+          action: 'edited',
+          comment: {id: 99},
+          pull_request: {number: 7}
+        }
+      })
+      const reply = {
+        id: 123,
+        in_reply_to_id: 42,
+        user: {login: 'github-actions[bot]'},
+        body:
+          '<!-- issues-translate-action:review-comment:99:' +
+          '0'.repeat(64) +
+          ' -->\nold'
+      }
+      iterator.mockReturnValue([
+        {data: [{...reply, id: 101, in_reply_to_id: 5}, reply]}
+      ])
+      await run()
+      expect(updateReviewComment).toHaveBeenCalledWith(
+        expect.objectContaining({comment_id: 123})
+      )
+      expect(request).not.toHaveBeenCalled()
+      const retry = setUpReviewComment({REVIEW_COMMENT_ACTION: 'edited'})
+      retry.iterator.mockReturnValue([
+        {data: [{...reply, body: updateReviewComment.mock.calls[0][0].body}]}
+      ])
+      await run()
+      expect(retry.updateReviewComment).not.toHaveBeenCalled()
+      expect(retry.request).not.toHaveBeenCalled()
       expect(mockedCore.setFailed).not.toHaveBeenCalled()
     })
 
@@ -219,104 +270,6 @@ describe('issues translate action helpers', () => {
         expect.stringContaining('must both be positive integer IDs')
       )
       expect(mockedGithub.getOctokit).not.toHaveBeenCalled()
-    })
-  })
-
-  test('extracts review comment translation context', () => {
-    const context = ({
-      eventName: 'pull_request_review_comment',
-      payload: {
-        action: 'created',
-        pull_request: {
-          number: 7,
-          html_url: 'https://github.com/owner/repo/pull/7'
-        },
-        comment: {
-          id: 99,
-          body: '你好，麻烦看下这里',
-          html_url:
-            'https://github.com/owner/repo/pull/7#discussion_r3148663226',
-          user: {
-            login: 'contributor'
-          }
-        }
-      }
-    } as unknown) as typeof github.context
-
-    expect(getTranslationContext(context)).toEqual({
-      issueNumber: 7,
-      issueUser: 'contributor',
-      originComment: '你好，麻烦看下这里',
-      originTitle: null,
-      commentTarget: {
-        kind: 'pull_request_review_comment',
-        pullNumber: 7,
-        commentId: 99,
-        htmlUrl: 'https://github.com/owner/repo/pull/7#discussion_r3148663226'
-      }
-    })
-  })
-
-  test('extracts issue comment translation context', () => {
-    const context = ({
-      eventName: 'issue_comment',
-      payload: {
-        action: 'created',
-        issue: {
-          number: 8,
-          html_url: 'https://github.com/owner/repo/issues/8'
-        },
-        comment: {
-          id: 100,
-          body: '麻烦补充一下日志',
-          html_url: 'https://github.com/owner/repo/issues/8#issuecomment-1',
-          user: {
-            login: 'reviewer'
-          }
-        }
-      }
-    } as unknown) as typeof github.context
-
-    expect(getTranslationContext(context)).toEqual({
-      issueNumber: 8,
-      issueUser: 'reviewer',
-      originComment: '麻烦补充一下日志',
-      originTitle: null,
-      commentTarget: {
-        kind: 'issue',
-        issueNumber: 8,
-        htmlUrl: 'https://github.com/owner/repo/issues/8#issuecomment-1'
-      }
-    })
-  })
-
-  test('extracts issue creation translation context', () => {
-    const context = ({
-      eventName: 'issues',
-      payload: {
-        action: 'opened',
-        issue: {
-          number: 9,
-          title: '修复构建问题',
-          body: '请帮忙排查一下',
-          html_url: 'https://github.com/owner/repo/issues/9',
-          user: {
-            login: 'author'
-          }
-        }
-      }
-    } as unknown) as typeof github.context
-
-    expect(getTranslationContext(context)).toEqual({
-      issueNumber: 9,
-      issueUser: 'author',
-      originComment: '请帮忙排查一下',
-      originTitle: '修复构建问题',
-      commentTarget: {
-        kind: 'issue',
-        issueNumber: 9,
-        htmlUrl: 'https://github.com/owner/repo/issues/9'
-      }
     })
   })
 
@@ -739,12 +692,187 @@ const ignoredCode = '不要用于识别'
     expect(formatTranslationError(error)).toBe('status=429: Too Many Requests')
   })
 
+  function issueClient(createComment: jest.Mock, update = jest.fn()) {
+    const issues = {
+      createComment,
+      update,
+      updateComment: jest.fn(),
+      deleteComment: jest.fn(),
+      get: jest.fn(async () => ({data: github.context.payload.issue})),
+      getComment: jest.fn().mockImplementation(async () => ({
+        data: {
+          ...github.context.payload.comment,
+          issue_url: `https://api.github.com/repos/owner/repo/issues/${github.context.payload.issue?.number}`
+        }
+      }))
+    }
+    return {
+      rest: {issues},
+      paginate: {iterator: jest.fn().mockReturnValue([{data: []}])}
+    }
+  }
+
+  describe('editing translations', () => {
+    const previous = {
+      id: 101,
+      user: {login: 'github-actions[bot]'},
+      body:
+        '<!-- issues-translate-action:issue-comment:99:' +
+        '0'.repeat(64) +
+        ' -->\nold'
+    }
+    function setup() {
+      mockedCore.getInput.mockImplementation(name =>
+        name === 'github-token' ? 'token' : ''
+      )
+      const comment = {
+        id: 99,
+        created_at: '2026-01-02T00:00:00Z',
+        body: '最新正文',
+        user: {login: 'easydict-bot', type: 'Bot'}
+      }
+      Object.assign(github.context, {
+        repo: {owner: 'owner', repo: 'repo'},
+        eventName: 'issue_comment',
+        payload: {action: 'edited', issue: {number: 7}, comment}
+      })
+      const client = issueClient(jest.fn())
+      mockedGithub.getOctokit.mockReturnValue(
+        (client as unknown) as ReturnType<typeof github.getOctokit>
+      )
+      const {iterator} = client.paginate
+      iterator.mockReturnValue([{data: [previous]}])
+      mockedTranslate.mockResolvedValue({text: 'Latest text'})
+      return {...client.rest.issues, iterator, comment}
+    }
+    test('updates the marked translation of another bot once using the latest source', async () => {
+      const {getComment, iterator, updateComment, createComment} = setup()
+      getComment.mockResolvedValue({
+        data: {
+          id: 99,
+          body: '更新后的内容',
+          user: {login: 'easydict-bot'},
+          issue_url: 'https://api.github.com/repos/owner/repo/issues/7'
+        }
+      })
+      await run()
+      expect(mockedTranslate).toHaveBeenCalledWith(
+        '更新后的内容',
+        expect.anything()
+      )
+      const {body, comment_id} = updateComment.mock.calls[0][0]
+      expect(comment_id).toBe(101)
+      expect(body).toContain('Latest text')
+      iterator.mockReturnValue([{data: [{...previous, body}]}])
+      await run()
+      expect(mockedTranslate).toHaveBeenCalledTimes(1)
+      expect(updateComment).toHaveBeenCalledTimes(1)
+      expect(createComment).not.toHaveBeenCalled()
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+    test('ignores unmarked, unrelated and forged translations on edit', async () => {
+      const {iterator, createComment, updateComment, deleteComment} = setup()
+      iterator.mockReturnValue([
+        {
+          data: [
+            {...previous, user: {login: 'alice'}},
+            {...previous, body: 'old'},
+            {...previous, body: previous.body.replace(':99:', ':2:')}
+          ]
+        }
+      ])
+      await run()
+      expect(mockedTranslate).not.toHaveBeenCalled()
+      expect(createComment).not.toHaveBeenCalled()
+      expect(updateComment).not.toHaveBeenCalled()
+      expect(deleteComment).not.toHaveBeenCalled()
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+    test('retries a raced creation and restores cleared translations on later edits', async () => {
+      const {comment, iterator, createComment} = setup()
+      iterator.mockReturnValue([{data: []}])
+      github.context.payload.action = 'created'
+      mockedTranslate.mockImplementationOnce(async () => {
+        comment.body = '再次编辑'
+        return {text: 'stale'}
+      })
+      await run()
+      expect(createComment).toHaveBeenCalledTimes(1)
+      expect(createComment.mock.calls[0][0].body).toContain('Latest text')
+      github.context.payload.action = 'edited'
+      iterator.mockReturnValue([
+        {
+          data: [
+            {
+              ...previous,
+              created_at: '2026-01-01T00:00:00Z',
+              body: 'earlier note'
+            }
+          ]
+        }
+      ])
+      comment.body = '恢复翻译'
+      await run()
+      expect(createComment).toHaveBeenCalledTimes(2)
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+    test('preserves the old translation on failure or intervening edits', async () => {
+      const {comment, updateComment, deleteComment} = setup()
+      mockedTranslate.mockImplementationOnce(async () => {
+        comment.body = '再次编辑'
+        return {text: 'stale'}
+      })
+      await run()
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+      mockedTranslate.mockRejectedValueOnce(new Error('unavailable'))
+      await run()
+      expect(mockedCore.setFailed).toHaveBeenCalledWith('unavailable')
+      expect(updateComment).not.toHaveBeenCalled()
+      expect(deleteComment).not.toHaveBeenCalled()
+    })
+    test('updates an adopted issue translation and removes it when cleared', async () => {
+      const {iterator, updateComment, deleteComment, update} = setup()
+      const issue = {
+        number: 7,
+        user: {login: 'author'},
+        title: '',
+        body: '新的内容'
+      }
+      Object.assign(github.context, {
+        eventName: 'issues',
+        payload: {action: 'edited', issue}
+      })
+      iterator.mockReturnValue([
+        {
+          data: [
+            {
+              ...previous,
+              body: previous.body.replace('issue-comment:99', 'issue:7')
+            }
+          ]
+        }
+      ])
+      await run()
+      expect(updateComment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comment_id: 101,
+          body: expect.stringContaining('issue:7:')
+        })
+      )
+      issue.body = '<!-- empty -->'
+      await run()
+      expect(deleteComment).toHaveBeenCalledWith(
+        expect.objectContaining({comment_id: 101})
+      )
+      expect(update).not.toHaveBeenCalled()
+      expect(mockedCore.setFailed).not.toHaveBeenCalled()
+    })
+  })
+
   test('translates a mixed-language issue title and body separately', async () => {
     const createComment = jest.fn()
     const update = jest.fn()
-    const octokit = {
-      rest: {issues: {createComment, update}}
-    }
+    const octokit = issueClient(createComment, update)
     mockedCore.getInput.mockImplementation((name: string) => {
       const inputs: Record<string, string> = {
         BOT_GITHUB_TOKEN: 'token',
@@ -804,7 +932,7 @@ const ignoredCode = '不要用于识别'
 
   test('keeps one combined translation request when title and body share a target', async () => {
     const createComment = jest.fn()
-    const octokit = {rest: {issues: {createComment}}}
+    const octokit = issueClient(createComment)
     mockedCore.getInput.mockImplementation((name: string) => {
       const inputs: Record<string, string> = {
         BOT_GITHUB_TOKEN: 'token',
@@ -871,13 +999,44 @@ const ignoredCode = '不要用于识别'
         }
       })
       mockedGithub.getOctokit.mockReturnValue(({
-        rest: {issues: {createComment, update}}
+        ...issueClient(createComment, update)
       } as unknown) as ReturnType<typeof github.getOctokit>)
     }
 
     beforeEach(() => {
       createComment.mockClear()
       update.mockClear()
+    })
+
+    test('retries a failed title write without duplicating the published body', async () => {
+      setUpIssue('中文正文', true)
+      const client = issueClient(createComment, update)
+      mockedGithub.getOctokit.mockReturnValue(
+        (client as unknown) as ReturnType<typeof github.getOctokit>
+      )
+      update.mockRejectedValueOnce(new Error('title update failed'))
+      mockedTranslate
+        .mockResolvedValueOnce({text: 'Body@@====Title'})
+        .mockResolvedValueOnce({text: 'Title'})
+      await run()
+      expect(mockedCore.setFailed).toHaveBeenCalledWith('title update failed')
+      client.paginate.iterator.mockReturnValue([
+        {
+          data: [
+            {
+              id: 11,
+              user: {login: 'github-actions[bot]'},
+              body: createComment.mock.calls[0][0].body
+            }
+          ]
+        }
+      ])
+      await run()
+      expect(update).toHaveBeenCalledTimes(2)
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({title: 'Title'})
+      )
+      expect(createComment).toHaveBeenCalledTimes(1)
     })
 
     test('translates the title separately when only the combined input exceeds the limit', async () => {
@@ -1070,7 +1229,7 @@ const ignoredCode = '不要用于识别'
 
   test('does not create a comment when translation only normalizes line endings and Unicode', async () => {
     const createComment = jest.fn()
-    const octokit = {rest: {issues: {createComment}}}
+    const octokit = issueClient(createComment)
     mockedCore.getInput.mockImplementation((name: string) => {
       const inputs: Record<string, string> = {
         BOT_GITHUB_TOKEN: 'token',
@@ -1106,7 +1265,7 @@ const ignoredCode = '不要用于识别'
 
   test('translates Codex issue comments but safely neutralizes their final reply body', async () => {
     const createComment = jest.fn()
-    const octokit = {rest: {issues: {createComment}}}
+    const octokit = issueClient(createComment)
     mockedCore.getInput.mockImplementation((name: string) => {
       const inputs: Record<string, string> = {
         BOT_GITHUB_TOKEN: 'token',
@@ -1200,7 +1359,7 @@ const ignoredCode = '不要用于识别'
       .mockRejectedValue(new Error('GET /user forbidden'))
     mockedGithub.getOctokit.mockReturnValue(({
       request,
-      rest: {issues: {createComment}}
+      ...issueClient(createComment)
     } as unknown) as ReturnType<typeof github.getOctokit>)
     mockedCore.getInput.mockImplementation(name => {
       const inputs: Record<string, string> = {

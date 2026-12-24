@@ -1,5 +1,5 @@
 import * as github from '@actions/github'
-import {createHash} from 'crypto'
+import {syncReply} from './sync-reply'
 import {parseMarkdown, translateMarkdown} from './pr-markdown'
 
 type Octokit = ReturnType<typeof github.getOctokit>
@@ -67,36 +67,6 @@ async function readSource(
   }
 }
 
-interface Reply {
-  id: number
-  body: string
-}
-
-async function replies(
-  client: Octokit,
-  options: Options,
-  prefix: string
-): Promise<Reply[]> {
-  const found: Reply[] = []
-  const pages = client.paginate.iterator(client.rest.issues.listComments, {
-    ...github.context.repo,
-    issue_number: options.pull,
-    per_page: 100
-  })
-  for await (const {data} of pages) {
-    for (const {id, user, body} of data) {
-      if (
-        user?.login.toLowerCase() === options.login.toLowerCase() &&
-        body?.startsWith(prefix) &&
-        /^[a-f0-9]{64} -->\r?\n/u.test(body.slice(prefix.length))
-      ) {
-        found.push({id, body})
-      }
-    }
-  }
-  return found.sort((left, right) => left.id - right.id)
-}
-
 function render(source: Source, note: string, translation: string): string {
   const label = source.state ? `Review · ${source.state}` : 'PR description'
   const content =
@@ -119,8 +89,6 @@ export async function syncTranslation(
   )
     throw new Error('Invalid PR translation context.')
   const key = review === undefined ? `pr:${pull}` : `review:${review}`
-  const prefix = `<!-- issues-translate-action:${key}:`
-  const repo = github.context.repo
   const source = await readSource(client, options)
   if (
     source.author.toLowerCase() === login.toLowerCase() ||
@@ -130,50 +98,18 @@ export async function syncTranslation(
   const {visible, parts} = parseMarkdown(source.body)
   const language = visible ? target(visible) : null
   const snapshot = JSON.stringify(source)
-  const digest = createHash('sha256')
-    .update(JSON.stringify([snapshot, language, note]))
-    .digest('hex')
-  const marker = `${prefix}${digest} -->`
-  const existing = await replies(client, options, prefix)
-  const current = existing.find(reply => reply.body.startsWith(marker))
-  if (current && existing.length === 1) return
-  let body = current?.body
-  if (language && !body) {
-    const translated = await translateMarkdown(parts, language)
-    if (!translated) return
-    body = `${marker}\n${sanitize(render(source, note, translated))}`
-  }
-  if (!body && !existing.length) return
-
-  // Re-list after translation and check the canonical source immediately
-  // before writing. GitHub issue comments have no atomic upsert.
-  const fresh = async (): Promise<boolean> =>
-    JSON.stringify(await readSource(client, options)) === snapshot
-  let matches = await replies(client, options, prefix)
-  if (!(await fresh())) return
-  if (body) {
-    if (!matches.length) {
-      await client.rest.issues.createComment({
-        ...repo,
-        issue_number: pull,
-        body
-      })
-      matches = await replies(client, options, prefix)
+  await syncReply(client, {
+    key,
+    number: pull,
+    login,
+    protectLegacy: false,
+    fingerprint: [snapshot, language, note],
+    fresh: async () =>
+      JSON.stringify(await readSource(client, options)) === snapshot,
+    render: async () => {
+      if (!language) return null
+      const translated = await translateMarkdown(parts, language)
+      return translated ? sanitize(render(source, note, translated)) : undefined
     }
-    // Concurrent creators all keep the oldest ID. Update it successfully
-    // before removing any redundant translations.
-    const first = matches.shift()
-    if (first && !first.body.startsWith(marker)) {
-      if (!(await fresh())) return
-      await client.rest.issues.updateComment({
-        ...repo,
-        comment_id: first.id,
-        body
-      })
-    }
-  }
-  for (const match of matches) {
-    if (!(await fresh())) return
-    await client.rest.issues.deleteComment({...repo, comment_id: match.id})
-  }
+  })
 }

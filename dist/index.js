@@ -1,6 +1,100 @@
 require('./sourcemap-register.js');/******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
+/***/ 8271:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.readCommentSource = void 0;
+const github = __importStar(__nccwpck_require__(3228));
+function readCommentSource(client, kind, number, id) {
+    var _a, _b, _c;
+    return __awaiter(this, void 0, void 0, function* () {
+        if (![number, id].every(value => Number.isSafeInteger(value) && value > 0))
+            throw new Error('Invalid translation source.');
+        const repo = github.context.repo;
+        const base = `/repos/${repo.owner}/${repo.repo}`.toLowerCase();
+        if (kind === 'issue') {
+            const { data } = yield client.rest.issues.get(Object.assign(Object.assign({}, repo), { issue_number: number }));
+            if (data.number !== number || data.pull_request || !data.user)
+                throw new Error('Invalid issue.');
+            return {
+                createdAt: data.created_at,
+                author: data.user.login,
+                body: (_a = data.body) !== null && _a !== void 0 ? _a : null,
+                title: data.title
+            };
+        }
+        const params = Object.assign(Object.assign({}, repo), { comment_id: id });
+        if (kind === 'issue-comment') {
+            const { data } = yield client.rest.issues.getComment(params);
+            if (data.id !== id ||
+                !data.user ||
+                !new URL(data.issue_url).pathname
+                    .toLowerCase()
+                    .endsWith(`${base}/issues/${number}`))
+                throw new Error('Invalid issue comment.');
+            return {
+                createdAt: data.created_at,
+                author: data.user.login,
+                body: (_b = data.body) !== null && _b !== void 0 ? _b : null,
+                title: null
+            };
+        }
+        const { data } = yield client.rest.pulls.getReviewComment(params);
+        if (data.id !== id ||
+            !new URL(data.pull_request_url).pathname
+                .toLowerCase()
+                .endsWith(`${base}/pulls/${number}`))
+            throw new Error('The review comment does not belong to REVIEW_PULL_NUMBER.');
+        return {
+            createdAt: data.created_at,
+            author: data.user.login,
+            body: data.body,
+            title: null,
+            thread: (_c = data.in_reply_to_id) !== null && _c !== void 0 ? _c : id
+        };
+    });
+}
+exports.readCommentSource = readCommentSource;
+
+
+/***/ }),
+
 /***/ 5736:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -193,23 +287,18 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __asyncValues = (this && this.__asyncValues) || function (o) {
-    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
-    var m = o[Symbol.asyncIterator], i;
-    return m ? m.call(o) : (o = typeof __values === "function" ? __values(o) : o[Symbol.iterator](), i = {}, verb("next"), verb("throw"), verb("return"), i[Symbol.asyncIterator] = function () { return this; }, i);
-    function verb(n) { i[n] = o[n] && function (v) { return new Promise(function (resolve, reject) { v = o[n](v), settle(resolve, reject, v.done, v.value); }); }; }
-    function settle(resolve, reject, d, v) { Promise.resolve(v).then(function(v) { resolve({ value: v, done: d }); }, reject); }
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.translateIssueOrigin = exports.formatTranslationError = exports.getDetectedLanguage = exports.isEnglishText = exports.getTranslationTarget = exports.getLanguageConfig = exports.run = exports.isInputEnabled = exports.neutralizeCodexMentions = exports.buildTranslateBody = exports.getTranslationContext = exports.shouldHandleEvent = exports.getLanguageDetectionText = void 0;
+exports.translateIssueOrigin = exports.formatTranslationError = exports.getDetectedLanguage = exports.isEnglishText = exports.getTranslationTarget = exports.getLanguageConfig = exports.run = exports.isInputEnabled = exports.neutralizeCodexMentions = exports.buildTranslateBody = exports.shouldHandleEvent = exports.getLanguageDetectionText = void 0;
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const google_translate_api_x_1 = __importStar(__nccwpck_require__(7667));
 const franc_min_1 = __importDefault(__nccwpck_require__(2385));
 const langs_1 = __importDefault(__nccwpck_require__(681));
+const sync_reply_1 = __nccwpck_require__(7128);
+const comment_source_1 = __nccwpck_require__(8271);
 const pr_translation_1 = __nccwpck_require__(2110);
 const github_auth_1 = __nccwpck_require__(5736);
 const language_detection_1 = __nccwpck_require__(738);
@@ -237,80 +326,14 @@ function shouldHandleEvent(eventName, action) {
         (action === 'opened' || action === 'edited')) ||
         (eventName === 'pull_request_review' &&
             (action === 'submitted' || action === 'edited')) ||
-        (eventName === ISSUE_COMMENT_EVENT && action === 'created') ||
-        (eventName === ISSUES_EVENT && action === 'opened') ||
-        (eventName === REVIEW_COMMENT_EVENT && action === 'created'));
+        (eventName === ISSUE_COMMENT_EVENT &&
+            (action === 'created' || action === 'edited')) ||
+        (eventName === ISSUES_EVENT &&
+            (action === 'opened' || action === 'edited')) ||
+        (eventName === REVIEW_COMMENT_EVENT &&
+            (action === 'created' || action === 'edited')));
 }
 exports.shouldHandleEvent = shouldHandleEvent;
-function getTranslationContext(context) {
-    var _a, _b, _c;
-    const payload = context.payload;
-    if (context.eventName === ISSUE_COMMENT_EVENT) {
-        const issue = payload.issue;
-        const comment = payload.comment;
-        return {
-            issueNumber: issue.number,
-            issueUser: comment.user.login,
-            originComment: comment.body,
-            originTitle: null,
-            commentTarget: {
-                kind: 'issue',
-                issueNumber: issue.number,
-                htmlUrl: (_a = comment.html_url) !== null && _a !== void 0 ? _a : issue.html_url
-            }
-        };
-    }
-    if (context.eventName === REVIEW_COMMENT_EVENT) {
-        const pullRequest = payload.pull_request;
-        const comment = payload.comment;
-        return reviewTranslationContext(pullRequest, comment);
-    }
-    if (context.eventName === ISSUES_EVENT) {
-        const issue = payload.issue;
-        return {
-            issueNumber: issue.number,
-            issueUser: issue.user.login,
-            originComment: (_b = issue.body) !== null && _b !== void 0 ? _b : null,
-            originTitle: (_c = issue.title) !== null && _c !== void 0 ? _c : null,
-            commentTarget: {
-                kind: 'issue',
-                issueNumber: issue.number,
-                htmlUrl: issue.html_url
-            }
-        };
-    }
-    return null;
-}
-exports.getTranslationContext = getTranslationContext;
-function reviewTranslationContext(pullRequest, comment) {
-    var _a, _b;
-    return {
-        issueNumber: pullRequest.number,
-        issueUser: comment.user.login,
-        originComment: comment.body,
-        originTitle: null,
-        commentTarget: {
-            kind: 'pull_request_review_comment',
-            pullNumber: pullRequest.number,
-            commentId: (_a = comment.in_reply_to_id) !== null && _a !== void 0 ? _a : comment.id,
-            htmlUrl: (_b = comment.html_url) !== null && _b !== void 0 ? _b : pullRequest.html_url
-        }
-    };
-}
-function fetchReviewTranslationContext(pullNumber, commentId, octokit) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const { owner, repo } = github.context.repo;
-        const { data: comment } = yield octokit.rest.pulls.getReviewComment({
-            owner,
-            repo,
-            comment_id: commentId
-        });
-        if (!comment.pull_request_url.endsWith(`/pulls/${pullNumber}`)) {
-            throw new Error('The review comment does not belong to REVIEW_PULL_NUMBER.');
-        }
-        return reviewTranslationContext({ number: pullNumber }, comment);
-    });
-}
 function buildTranslateBody(translateComment, translateTitle, needCommitComment, needCommitTitle, isModifyTitle, botNote) {
     if (!needCommitComment) {
         if (!isModifyTitle && needCommitTitle && translateTitle !== null) {
@@ -350,13 +373,16 @@ function isInputEnabled(input) {
 }
 exports.isInputEnabled = isInputEnabled;
 function run() {
-    var _a, e_1, _b, _c;
-    var _d, _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
     return __awaiter(this, void 0, void 0, function* () {
         try {
             const commentIdInput = core.getInput('REVIEW_COMMENT_ID');
             const pullNumberInput = core.getInput('REVIEW_PULL_NUMBER');
             const reviewInput = core.getInput('REVIEW_ID');
+            const commentAction = core.getInput('REVIEW_COMMENT_ACTION');
+            if (commentAction &&
+                (!commentIdInput || !['created', 'edited'].includes(commentAction)))
+                throw new Error('REVIEW_COMMENT_ACTION requires REVIEW_COMMENT_ID and must be created or edited.');
             const explicit = !!(reviewInput || commentIdInput || pullNumberInput);
             const byCommentId = !!commentIdInput;
             const commentId = Number(commentIdInput);
@@ -378,7 +404,7 @@ function run() {
             if (!explicit &&
                 isDescription &&
                 payload.action === 'edited' &&
-                !((_d = payload.changes) === null || _d === void 0 ? void 0 : _d.body))
+                !((_a = payload.changes) === null || _a === void 0 ? void 0 : _a.body))
                 return;
             const { token: botToken, login } = (0, github_auth_1.getBotCredentials)();
             if (reviewInput ||
@@ -387,12 +413,12 @@ function run() {
                 const config = getLanguageConfig(core.getInput('PRIMARY_LANGUAGE'), core.getInput('SECONDARY_LANGUAGE'));
                 const skip = core.getInput('SKIP_BOT_AUTHORS');
                 yield (0, pr_translation_1.syncTranslation)(client, {
-                    pull: explicit ? pullNumber : (_f = (_e = payload.pull_request) === null || _e === void 0 ? void 0 : _e.number) !== null && _f !== void 0 ? _f : 0,
+                    pull: explicit ? pullNumber : (_c = (_b = payload.pull_request) === null || _b === void 0 ? void 0 : _b.number) !== null && _c !== void 0 ? _c : 0,
                     review: explicit
                         ? Number(reviewInput)
                         : isDescription
                             ? undefined
-                            : (_h = (_g = payload.review) === null || _g === void 0 ? void 0 : _g.id) !== null && _h !== void 0 ? _h : 0,
+                            : (_e = (_d = payload.review) === null || _d === void 0 ? void 0 : _d.id) !== null && _e !== void 0 ? _e : 0,
                     login: login || (yield client.request('GET /user')).data.login,
                     note: core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE,
                     skipBots: skip === '' || isInputEnabled(skip),
@@ -401,134 +427,100 @@ function run() {
                 });
                 return;
             }
-            let octokit = byCommentId
-                ? github.getOctokit(botToken)
-                : null;
-            const translationContext = octokit
-                ? yield fetchReviewTranslationContext(pullNumber, commentId, octokit)
-                : getTranslationContext(github.context);
-            if (translationContext === null) {
-                core.warning('Can not resolve the translation context from the event payload.');
+            const kind = byCommentId || eventName === REVIEW_COMMENT_EVENT
+                ? 'review-comment'
+                : eventName === ISSUES_EVENT
+                    ? 'issue'
+                    : 'issue-comment';
+            const number = byCommentId
+                ? pullNumber
+                : (_h = (_g = ((_f = payload.issue) !== null && _f !== void 0 ? _f : payload.pull_request)) === null || _g === void 0 ? void 0 : _g.number) !== null && _h !== void 0 ? _h : 0;
+            const id = byCommentId
+                ? commentId
+                : kind === 'issue'
+                    ? number
+                    : (_k = (_j = payload.comment) === null || _j === void 0 ? void 0 : _j.id) !== null && _k !== void 0 ? _k : 0;
+            const edited = byCommentId
+                ? commentAction === 'edited'
+                : payload.action === 'edited';
+            const author = kind === 'issue'
+                ? (_m = (_l = payload.issue) === null || _l === void 0 ? void 0 : _l.user) === null || _m === void 0 ? void 0 : _m.login
+                : (_p = (_o = payload.comment) === null || _o === void 0 ? void 0 : _o.user) === null || _p === void 0 ? void 0 : _p.login;
+            if (!byCommentId && login && (author === null || author === void 0 ? void 0 : author.toLowerCase()) === login.toLowerCase())
                 return;
-            }
-            const { issueNumber, issueUser, originComment, originTitle, commentTarget } = translationContext;
-            let botLoginName = login;
-            if (botLoginName === '') {
-                octokit = octokit !== null && octokit !== void 0 ? octokit : github.getOctokit(botToken);
-                const botInfo = yield octokit.request('GET /user');
-                botLoginName = botInfo.data.login;
-            }
-            if (botLoginName.toLowerCase() === issueUser.toLowerCase()) {
-                core.info(`The comment user is bot ${botLoginName} himself, ignore return.`);
+            const client = github.getOctokit(botToken);
+            const bot = login || (yield client.request('GET /user')).data.login;
+            if (!bot)
+                throw new Error('Missing bot login.');
+            if (!byCommentId && (author === null || author === void 0 ? void 0 : author.toLowerCase()) === bot.toLowerCase())
                 return;
-            }
-            const reviewMarker = byCommentId
-                ? `<!-- issues-translate-action:review-comment:${commentId} -->\n`
-                : '';
-            if (octokit && byCommentId) {
-                const comments = octokit.paginate.iterator(octokit.rest.pulls.listReviewComments, Object.assign(Object.assign({}, github.context.repo), { pull_number: pullNumber, per_page: 100 }));
-                try {
-                    for (var _j = true, comments_1 = __asyncValues(comments), comments_1_1; comments_1_1 = yield comments_1.next(), _a = comments_1_1.done, !_a;) {
-                        _c = comments_1_1.value;
-                        _j = false;
-                        try {
-                            const { data } = _c;
-                            if (data.some(comment => comment.user.login.toLowerCase() === botLoginName.toLowerCase() &&
-                                comment.body.startsWith(reviewMarker))) {
-                                core.info('The review comment already has a translation.');
-                                return;
-                            }
-                        }
-                        finally {
-                            _j = true;
-                        }
-                    }
-                }
-                catch (e_1_1) { e_1 = { error: e_1_1 }; }
-                finally {
-                    try {
-                        if (!_j && !_a && (_b = comments_1.return)) yield _b.call(comments_1);
-                    }
-                    finally { if (e_1) throw e_1.error; }
-                }
-            }
-            let botNote = DEFAULT_BOT_NOTE;
+            const read = () => __awaiter(this, void 0, void 0, function* () { return (0, comment_source_1.readCommentSource)(client, kind, number, id); });
+            const botNote = core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE;
             const isModifyTitle = isInputEnabled(core.getInput('IS_MODIFY_TITLE'));
             const languageConfig = getLanguageConfig(core.getInput('PRIMARY_LANGUAGE'), core.getInput('SECONDARY_LANGUAGE'));
-            const commentTargetLanguage = getTranslationTarget(originComment, languageConfig);
-            const titleTargetLanguage = getTranslationTarget(originTitle, languageConfig);
-            let needCommitComment = commentTargetLanguage !== null;
-            let needCommitTitle = titleTargetLanguage !== null;
-            if (!needCommitTitle && !needCommitComment) {
-                core.info('Detect the issue do not need translated, return.');
-                return;
-            }
-            const customBotMessage = core.getInput('CUSTOM_BOT_NOTE').trim();
-            if (customBotMessage !== '') {
-                botNote = customBotMessage;
-            }
-            let translateComment = null;
-            let translateTitle = null;
-            const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`;
-            if (needCommitComment &&
-                needCommitTitle &&
-                commentTargetLanguage !== null &&
-                commentTargetLanguage === titleTargetLanguage &&
-                combinedOrigin.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
-                const translateTmp = yield translateIssueOrigin(combinedOrigin, commentTargetLanguage);
-                if (translateTmp === '') {
-                    core.warning('The translated content is empty or unchanged, ignore return.');
+            // A first translation may race an edit before any marker exists.
+            for (let attempt = 0; attempt < 2; attempt++) {
+                let changed = false;
+                const source = yield read();
+                if (source.author.toLowerCase() === bot.toLowerCase())
                     return;
+                const snapshot = JSON.stringify(source);
+                const fresh = () => __awaiter(this, void 0, void 0, function* () {
+                    changed = JSON.stringify(yield read()) !== snapshot;
+                    return !changed;
+                });
+                const originComment = source.body;
+                // Never translate a bot-modified title back on an edit or delayed rerun.
+                const originTitle = isModifyTitle && (edited || source.title !== ((_q = payload.issue) === null || _q === void 0 ? void 0 : _q.title))
+                    ? null
+                    : source.title;
+                const commentTargetLanguage = originComment &&
+                    /\p{L}/u.test((0, language_detection_1.getLanguageDetectionText)(originComment.replace(/<!--[\s\S]*?-->/gu, '')))
+                    ? getTranslationTarget(originComment, languageConfig)
+                    : null;
+                const titleTargetLanguage = (originTitle === null || originTitle === void 0 ? void 0 : originTitle.trim())
+                    ? getTranslationTarget(originTitle, languageConfig)
+                    : null;
+                let titleToWrite = null;
+                const result = yield (0, sync_reply_1.syncReply)(client, {
+                    sourceCreatedAt: source.createdAt,
+                    key: `${kind}:${id}`,
+                    number,
+                    thread: source.thread,
+                    login: bot,
+                    protectLegacy: edited || (byCommentId && !commentAction),
+                    fingerprint: [
+                        snapshot,
+                        commentTargetLanguage,
+                        titleTargetLanguage,
+                        botNote,
+                        isModifyTitle
+                    ],
+                    fresh,
+                    render: () => __awaiter(this, void 0, void 0, function* () {
+                        if (!commentTargetLanguage && !titleTargetLanguage)
+                            return null;
+                        const parts = yield translateParts(originComment, originTitle, commentTargetLanguage, titleTargetLanguage);
+                        if (!parts)
+                            return;
+                        if (isModifyTitle)
+                            titleToWrite = parts.title;
+                        const body = buildTranslateBody(parts.comment, parts.title, !!parts.comment, !!parts.title, isModifyTitle, botNote);
+                        return body === null ? null : neutralizeCodexMentions(body);
+                    })
+                });
+                // A previous run may have published the reply before its title write failed.
+                if (result === 'current' &&
+                    isModifyTitle &&
+                    originTitle &&
+                    titleTargetLanguage) {
+                    titleToWrite = yield translateIssueOrigin(originTitle, titleTargetLanguage);
                 }
-                const translateBody = translateTmp.split(COMMENT_TITLE_SEPARATOR);
-                if (translateBody.length !== DUAL_PART_TRANSLATION) {
-                    core.setFailed(`Translation failed: unexpected number of parts in translated body. Expected 2 parts, got ${translateBody.length}.`);
-                    return;
+                if (!changed && titleToWrite && (yield fresh())) {
+                    yield client.rest.issues.update(Object.assign(Object.assign({}, github.context.repo), { issue_number: number, title: titleToWrite }));
                 }
-                translateComment = hasMeaningfulTranslation(originComment !== null && originComment !== void 0 ? originComment : '', translateBody[0])
-                    ? translateBody[0].trim()
-                    : '';
-                translateTitle = hasMeaningfulTranslation(originTitle !== null && originTitle !== void 0 ? originTitle : '', translateBody[1])
-                    ? translateBody[1].trim()
-                    : '';
-            }
-            else {
-                if (needCommitComment && commentTargetLanguage !== null) {
-                    translateComment = yield translateIssueOrigin(originComment !== null && originComment !== void 0 ? originComment : '', commentTargetLanguage);
-                }
-                if (needCommitTitle && titleTargetLanguage !== null) {
-                    translateTitle = yield translateIssueOrigin(originTitle !== null && originTitle !== void 0 ? originTitle : '', titleTargetLanguage);
-                }
-            }
-            if (translateComment === '' || translateComment === originComment) {
-                needCommitComment = false;
-                translateComment = null;
-            }
-            if (translateTitle === '' || translateTitle === originTitle) {
-                needCommitTitle = false;
-                translateTitle = null;
-            }
-            if (!needCommitTitle && !needCommitComment) {
-                core.warning('The translated content is empty or unchanged, ignore return.');
-                return;
-            }
-            if ((needCommitComment && translateComment === null) ||
-                (needCommitTitle && translateTitle === null)) {
-                core.setFailed('Translation failed: a translated part is missing after target language selection.');
-                return;
-            }
-            if (octokit === null) {
-                octokit = github.getOctokit(botToken);
-            }
-            const translateCommentBody = buildTranslateBody(translateComment, translateTitle, needCommitComment, needCommitTitle, isModifyTitle, botNote);
-            const safeTranslateCommentBody = translateCommentBody === null
-                ? null
-                : neutralizeCodexMentions(translateCommentBody);
-            if (isModifyTitle && translateTitle !== null && needCommitTitle) {
-                yield modifyTitle(issueNumber, translateTitle, octokit);
-            }
-            if (safeTranslateCommentBody !== null) {
-                yield createComment(commentTarget, reviewMarker + safeTranslateCommentBody, octokit);
+                if (!changed || edited)
+                    break;
             }
             core.setOutput('complete time', new Date().toTimeString());
         }
@@ -538,6 +530,65 @@ function run() {
     });
 }
 exports.run = run;
+function translateParts(originComment, originTitle, commentTargetLanguage, titleTargetLanguage) {
+    return __awaiter(this, void 0, void 0, function* () {
+        let needCommitComment = commentTargetLanguage !== null;
+        let needCommitTitle = titleTargetLanguage !== null;
+        let translateComment = null;
+        let translateTitle = null;
+        const combinedOrigin = `${originComment}${COMMENT_TITLE_SEPARATOR}${originTitle}`;
+        if (needCommitComment &&
+            needCommitTitle &&
+            commentTargetLanguage !== null &&
+            commentTargetLanguage === titleTargetLanguage &&
+            combinedOrigin.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
+            const translateTmp = yield translateIssueOrigin(combinedOrigin, commentTargetLanguage);
+            if (translateTmp === '') {
+                core.warning('The translated content is empty or unchanged, ignore return.');
+                return;
+            }
+            const translateBody = translateTmp.split(COMMENT_TITLE_SEPARATOR);
+            if (translateBody.length !== DUAL_PART_TRANSLATION) {
+                core.setFailed(`Translation failed: unexpected number of parts in translated body. Expected 2 parts, got ${translateBody.length}.`);
+                return;
+            }
+            if (translateBody.some(part => !part.trim()))
+                throw new Error('Translation failed: missing title or body.');
+            translateComment = hasMeaningfulTranslation(originComment !== null && originComment !== void 0 ? originComment : '', translateBody[0])
+                ? translateBody[0].trim()
+                : '';
+            translateTitle = hasMeaningfulTranslation(originTitle !== null && originTitle !== void 0 ? originTitle : '', translateBody[1])
+                ? translateBody[1].trim()
+                : '';
+        }
+        else {
+            if (needCommitComment && commentTargetLanguage !== null) {
+                translateComment = yield translateIssueOrigin(originComment !== null && originComment !== void 0 ? originComment : '', commentTargetLanguage);
+            }
+            if (needCommitTitle && titleTargetLanguage !== null) {
+                translateTitle = yield translateIssueOrigin(originTitle !== null && originTitle !== void 0 ? originTitle : '', titleTargetLanguage);
+            }
+        }
+        if (translateComment === '' || translateComment === originComment) {
+            needCommitComment = false;
+            translateComment = null;
+        }
+        if (translateTitle === '' || translateTitle === originTitle) {
+            needCommitTitle = false;
+            translateTitle = null;
+        }
+        if (!needCommitTitle && !needCommitComment) {
+            core.warning('The translated content is empty or unchanged, ignore return.');
+            return;
+        }
+        if ((needCommitComment && translateComment === null) ||
+            (needCommitTitle && translateTitle === null)) {
+            core.setFailed('Translation failed: a translated part is missing after target language selection.');
+            return;
+        }
+        return { comment: translateComment, title: translateTitle };
+    });
+}
 function getLanguageConfig(primaryInput, secondaryInput) {
     const primary = normalizeLanguage(primaryInput.trim() || DEFAULT_PRIMARY_LANGUAGE, 'PRIMARY_LANGUAGE');
     const secondaryValue = secondaryInput.trim();
@@ -619,6 +670,8 @@ function translateIssueOrigin(body, targetLanguage = DEFAULT_PRIMARY_LANGUAGE) {
         };
         if (body.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
             const response = yield (0, google_translate_api_x_1.default)(body, options);
+            if (!response.text.trim())
+                throw new Error('Translation failed: empty result for a text segment.');
             return hasMeaningfulTranslation(body, response.text) ? response.text : '';
         }
         let translated = '';
@@ -674,44 +727,6 @@ function normalizeLanguage(input, inputName) {
         translateCode,
         detectionCodes: Array.from(new Set([(_d = language === null || language === void 0 ? void 0 : language['3']) !== null && _d !== void 0 ? _d : languageCode, ...aliases]))
     };
-}
-function createComment(commentTarget, body, octokit) {
-    var _a, _b;
-    return __awaiter(this, void 0, void 0, function* () {
-        const { owner, repo } = github.context.repo;
-        if (commentTarget.kind === 'pull_request_review_comment') {
-            yield octokit.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies', {
-                owner,
-                repo,
-                pull_number: commentTarget.pullNumber,
-                comment_id: commentTarget.commentId,
-                body
-            });
-            core.info(`Posted translated review comment to ${(_a = commentTarget.htmlUrl) !== null && _a !== void 0 ? _a : ''}.`);
-            return;
-        }
-        yield octokit.rest.issues.createComment({
-            owner,
-            repo,
-            issue_number: commentTarget.issueNumber,
-            body
-        });
-        core.info(`complete to push translate issue comment: ${body} in ${(_b = commentTarget.htmlUrl) !== null && _b !== void 0 ? _b : ''} `);
-    });
-}
-function modifyTitle(issueNumber, title, octokit) {
-    var _a, _b;
-    return __awaiter(this, void 0, void 0, function* () {
-        const { owner, repo } = github.context.repo;
-        const issueUrl = (_b = (_a = github.context.payload.issue) === null || _a === void 0 ? void 0 : _a.html_url) !== null && _b !== void 0 ? _b : '';
-        yield octokit.rest.issues.update({
-            owner,
-            repo,
-            issue_number: issueNumber,
-            title
-        });
-        core.info(`complete to modify translate issue title: ${title} in ${issueUrl} `);
-    });
 }
 if (require.main === require.cache[eval('__filename')]) {
     run();
@@ -951,17 +966,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __asyncValues = (this && this.__asyncValues) || function (o) {
-    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
-    var m = o[Symbol.asyncIterator], i;
-    return m ? m.call(o) : (o = typeof __values === "function" ? __values(o) : o[Symbol.iterator](), i = {}, verb("next"), verb("throw"), verb("return"), i[Symbol.asyncIterator] = function () { return this; }, i);
-    function verb(n) { i[n] = o[n] && function (v) { return new Promise(function (resolve, reject) { v = o[n](v), settle(resolve, reject, v.done, v.value); }); }; }
-    function settle(resolve, reject, d, v) { Promise.resolve(v).then(function(v) { resolve({ value: v, done: d }); }, reject); }
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.syncTranslation = void 0;
 const github = __importStar(__nccwpck_require__(3228));
-const crypto_1 = __nccwpck_require__(6982);
+const sync_reply_1 = __nccwpck_require__(7128);
 const pr_markdown_1 = __nccwpck_require__(9556);
 function readSource(client, { pull, review }) {
     var _a, _b;
@@ -1000,22 +1008,135 @@ function readSource(client, { pull, review }) {
         };
     });
 }
+function render(source, note, translation) {
+    const label = source.state ? `Review · ${source.state}` : 'PR description';
+    const content = translation.length > 1000
+        ? `<details>\n<summary>Translation</summary>\n\n${translation}\n\n</details>`
+        : translation;
+    return `> ${note}\n> [${label}](${source.url}) by **${source.author}**\n\n${content}`;
+}
+function syncTranslation(client, options) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const { pull, review, login, skipBots, note, target, sanitize } = options;
+        if (![pull, review !== null && review !== void 0 ? review : 1].every(value => Number.isSafeInteger(value) && value > 0) ||
+            !login)
+            throw new Error('Invalid PR translation context.');
+        const key = review === undefined ? `pr:${pull}` : `review:${review}`;
+        const source = yield readSource(client, options);
+        if (source.author.toLowerCase() === login.toLowerCase() ||
+            (skipBots && (source.bot || /\[bot\]$/iu.test(source.author))))
+            return;
+        const { visible, parts } = (0, pr_markdown_1.parseMarkdown)(source.body);
+        const language = visible ? target(visible) : null;
+        const snapshot = JSON.stringify(source);
+        yield (0, sync_reply_1.syncReply)(client, {
+            key,
+            number: pull,
+            login,
+            protectLegacy: false,
+            fingerprint: [snapshot, language, note],
+            fresh: () => __awaiter(this, void 0, void 0, function* () { return JSON.stringify(yield readSource(client, options)) === snapshot; }),
+            render: () => __awaiter(this, void 0, void 0, function* () {
+                if (!language)
+                    return null;
+                const translated = yield (0, pr_markdown_1.translateMarkdown)(parts, language);
+                return translated ? sanitize(render(source, note, translated)) : undefined;
+            })
+        });
+    });
+}
+exports.syncTranslation = syncTranslation;
+
+
+/***/ }),
+
+/***/ 7128:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __asyncValues = (this && this.__asyncValues) || function (o) {
+    if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
+    var m = o[Symbol.asyncIterator], i;
+    return m ? m.call(o) : (o = typeof __values === "function" ? __values(o) : o[Symbol.iterator](), i = {}, verb("next"), verb("throw"), verb("return"), i[Symbol.asyncIterator] = function () { return this; }, i);
+    function verb(n) { i[n] = o[n] && function (v) { return new Promise(function (resolve, reject) { v = o[n](v), settle(resolve, reject, v.done, v.value); }); }; }
+    function settle(resolve, reject, d, v) { Promise.resolve(v).then(function(v) { resolve({ value: v, done: d }); }, reject); }
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.syncReply = void 0;
+const github = __importStar(__nccwpck_require__(3228));
+const crypto_1 = __nccwpck_require__(6982);
 function replies(client, options, prefix) {
     var _a, e_1, _b, _c;
     return __awaiter(this, void 0, void 0, function* () {
+        let ambiguous = false;
         const found = [];
-        const pages = client.paginate.iterator(client.rest.issues.listComments, Object.assign(Object.assign({}, github.context.repo), { issue_number: options.pull, per_page: 100 }));
+        const { number, thread, login, key } = options;
+        const params = Object.assign(Object.assign({}, github.context.repo), { per_page: 100 });
+        const pages = thread
+            ? client.paginate.iterator(client.rest.pulls.listReviewComments, Object.assign(Object.assign({}, params), { pull_number: number }))
+            : client.paginate.iterator(client.rest.issues.listComments, Object.assign(Object.assign({}, params), { issue_number: number }));
         try {
             for (var _d = true, pages_1 = __asyncValues(pages), pages_1_1; pages_1_1 = yield pages_1.next(), _a = pages_1_1.done, !_a;) {
                 _c = pages_1_1.value;
                 _d = false;
                 try {
                     const { data } = _c;
-                    for (const { id, user, body } of data) {
-                        if ((user === null || user === void 0 ? void 0 : user.login.toLowerCase()) === options.login.toLowerCase() &&
-                            (body === null || body === void 0 ? void 0 : body.startsWith(prefix)) &&
-                            /^[a-f0-9]{64} -->\r?\n/u.test(body.slice(prefix.length))) {
+                    for (const comment of data) {
+                        const { id, user, body } = comment;
+                        if (!body || (user === null || user === void 0 ? void 0 : user.login.toLowerCase()) !== login.toLowerCase())
+                            continue;
+                        if (thread &&
+                            (!('in_reply_to_id' in comment) || comment.in_reply_to_id !== thread))
+                            continue;
+                        // Earlier workflow_run replies already identify the source, without a digest.
+                        const legacy = thread &&
+                            body
+                                .replace(/\r\n/gu, '\n')
+                                .startsWith(`<!-- issues-translate-action:${key} -->\n`);
+                        if (legacy ||
+                            (body.startsWith(prefix) &&
+                                /^[a-f0-9]{64} -->\r?\n/u.test(body.slice(prefix.length)))) {
                             found.push({ id, body });
+                        }
+                        else if (options.protectLegacy &&
+                            !(options.sourceCreatedAt &&
+                                Date.parse(comment.created_at) < Date.parse(options.sourceCreatedAt)) &&
+                            !/^<!-- issues-translate-action:(?:(?:pr|review|issue|issue-comment|review-comment):[1-9]\d*:[a-f0-9]{64}|review-comment:[1-9]\d*) -->\r?\n/u.test(body)) {
+                            // A reply without a source could be a pre-upgrade translation.
+                            ambiguous = true;
                         }
                     }
                 }
@@ -1031,77 +1152,75 @@ function replies(client, options, prefix) {
             }
             finally { if (e_1) throw e_1.error; }
         }
-        return found.sort((left, right) => left.id - right.id);
+        return { matches: found.sort((left, right) => left.id - right.id), ambiguous };
     });
 }
-function render(source, note, translation) {
-    const label = source.state ? `Review · ${source.state}` : 'PR description';
-    const content = translation.length > 1000
-        ? `<details>\n<summary>Translation</summary>\n\n${translation}\n\n</details>`
-        : translation;
-    return `> ${note}\n> [${label}](${source.url}) by **${source.author}**\n\n${content}`;
-}
-function syncTranslation(client, options) {
+function syncReply(client, options) {
     return __awaiter(this, void 0, void 0, function* () {
-        const { pull, review, login, skipBots, note, target, sanitize } = options;
-        if (![pull, review !== null && review !== void 0 ? review : 1].every(value => Number.isSafeInteger(value) && value > 0) ||
-            !login)
-            throw new Error('Invalid PR translation context.');
-        const key = review === undefined ? `pr:${pull}` : `review:${review}`;
-        const prefix = `<!-- issues-translate-action:${key}:`;
+        const { key, number, thread, fingerprint, fresh, render } = options;
         const repo = github.context.repo;
-        const source = yield readSource(client, options);
-        if (source.author.toLowerCase() === login.toLowerCase() ||
-            (skipBots && (source.bot || /\[bot\]$/iu.test(source.author))))
-            return;
-        const { visible, parts } = (0, pr_markdown_1.parseMarkdown)(source.body);
-        const language = visible ? target(visible) : null;
-        const snapshot = JSON.stringify(source);
+        const prefix = `<!-- issues-translate-action:${key}:`;
         const digest = (0, crypto_1.createHash)('sha256')
-            .update(JSON.stringify([snapshot, language, note]))
+            .update(JSON.stringify(fingerprint))
             .digest('hex');
         const marker = `${prefix}${digest} -->`;
-        const existing = yield replies(client, options, prefix);
+        const { matches: existing, ambiguous } = yield replies(client, options, prefix);
+        if (!existing.length && ambiguous)
+            return;
         const current = existing.find(reply => reply.body.startsWith(marker));
         if (current && existing.length === 1)
-            return;
+            return 'current';
         let body = current === null || current === void 0 ? void 0 : current.body;
-        if (language && !body) {
-            const translated = yield (0, pr_markdown_1.translateMarkdown)(parts, language);
-            if (!translated)
+        if (!body) {
+            const content = yield render();
+            if (content === undefined)
                 return;
-            body = `${marker}\n${sanitize(render(source, note, translated))}`;
+            if (content !== null)
+                body = `${marker}\n${content}`;
         }
         if (!body && !existing.length)
             return;
-        // Re-list after translation and check the canonical source immediately
-        // before writing. GitHub issue comments have no atomic upsert.
-        const fresh = () => __awaiter(this, void 0, void 0, function* () { return JSON.stringify(yield readSource(client, options)) === snapshot; });
-        let matches = yield replies(client, options, prefix);
+        // GitHub has no atomic upsert. Recheck after translation and converge
+        // concurrent creators on the oldest matching reply before deleting extras.
+        const latest = yield replies(client, options, prefix);
+        let matches = latest.matches;
         if (!(yield fresh()))
             return;
         if (body) {
             if (!matches.length) {
-                yield client.rest.issues.createComment(Object.assign(Object.assign({}, repo), { issue_number: pull, body }));
-                matches = yield replies(client, options, prefix);
+                if (latest.ambiguous)
+                    return;
+                if (thread) {
+                    yield client.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies', Object.assign(Object.assign({}, repo), { pull_number: number, comment_id: thread, body }));
+                }
+                else {
+                    yield client.rest.issues.createComment(Object.assign(Object.assign({}, repo), { issue_number: number, body }));
+                }
+                matches = (yield replies(client, options, prefix)).matches;
             }
-            // Concurrent creators all keep the oldest ID. Update it successfully
-            // before removing any redundant translations.
             const first = matches.shift();
             if (first && !first.body.startsWith(marker)) {
                 if (!(yield fresh()))
                     return;
-                yield client.rest.issues.updateComment(Object.assign(Object.assign({}, repo), { comment_id: first.id, body }));
+                const params = Object.assign(Object.assign({}, repo), { comment_id: first.id, body });
+                if (thread)
+                    yield client.rest.pulls.updateReviewComment(params);
+                else
+                    yield client.rest.issues.updateComment(params);
             }
         }
         for (const match of matches) {
             if (!(yield fresh()))
                 return;
-            yield client.rest.issues.deleteComment(Object.assign(Object.assign({}, repo), { comment_id: match.id }));
+            const params = Object.assign(Object.assign({}, repo), { comment_id: match.id });
+            if (thread)
+                yield client.rest.pulls.deleteReviewComment(params);
+            else
+                yield client.rest.issues.deleteComment(params);
         }
     });
 }
-exports.syncTranslation = syncTranslation;
+exports.syncReply = syncReply;
 
 
 /***/ }),
