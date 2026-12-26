@@ -139,6 +139,10 @@ The action splits long text at paragraph or sentence boundaries where possible,
 with at most 5,000 characters per translation request. It publishes one
 combined translation after every segment succeeds.
 
+For temporary translation failures, the action waits one second and retries
+the affected batch once. If that fails, it translates each segment in order.
+If any segment still fails, the action reports an error and keeps the previous reply.
+
 ### Translate a review comment by ID
 
 Pass `REVIEW_COMMENT_ID` and `REVIEW_PULL_NUMBER` together to translate a

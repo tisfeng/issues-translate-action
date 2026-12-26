@@ -637,7 +637,7 @@ const ignoredCode = '不要用于识别'
   test('rejects an empty translation for a nonempty segment', async () => {
     mockedTranslate
       .mockResolvedValueOnce({text: 'First segment.'})
-      .mockResolvedValueOnce({text: ' '})
+      .mockResolvedValue({text: ' '})
 
     await expect(translateIssueOrigin('甲'.repeat(5001))).rejects.toThrow(
       'empty result for a text segment'
@@ -677,11 +677,24 @@ const ignoredCode = '不要用于识别'
     )
   })
 
-  test('propagates a rejected batch translation request', async () => {
-    const error = new Error('Too Many Requests')
-    mockedTranslate.mockRejectedValue(error)
+  test('retries a partial translation once and stops on success', async () => {
+    mockedTranslate
+      .mockRejectedValueOnce(new Error('Partial Translation Request Fail'))
+      .mockResolvedValueOnce({text: 'Please check.'})
+    await expect(translateIssueOrigin('请检查。')).resolves.toBe(
+      'Please check.'
+    )
+    expect(mockedTranslate).toHaveBeenCalledTimes(2)
+    expect(mockedTranslate.mock.calls[1]).toEqual(mockedTranslate.mock.calls[0])
+  })
 
+  test('does not retry a bad request', async () => {
+    const error = Object.assign(new Error('Bad Request'), {
+      cause: {response: {status: 400}}
+    })
+    mockedTranslate.mockRejectedValue(error)
     await expect(translateIssueOrigin('请检查这个改动。')).rejects.toBe(error)
+    expect(mockedTranslate).toHaveBeenCalledTimes(1)
   })
 
   test('includes the nested HTTP status in a translation error', () => {
@@ -824,9 +837,11 @@ const ignoredCode = '不要用于识别'
       })
       await run()
       expect(mockedCore.setFailed).not.toHaveBeenCalled()
-      mockedTranslate.mockRejectedValueOnce(new Error('unavailable'))
+      mockedTranslate.mockRejectedValue(new Error('unavailable'))
       await run()
-      expect(mockedCore.setFailed).toHaveBeenCalledWith('unavailable')
+      expect(mockedCore.setFailed).toHaveBeenCalledWith(
+        'Single translation failed (1/1): unavailable'
+      )
       expect(updateComment).not.toHaveBeenCalled()
       expect(deleteComment).not.toHaveBeenCalled()
     })
@@ -1091,16 +1106,18 @@ const ignoredCode = '不要用于识别'
       setUpIssue(`${first}\n\n${second}`, true)
       mockedTranslate
         .mockResolvedValueOnce({text: 'First paragraph.'})
-        .mockRejectedValueOnce(new Error('Upstream rejected the text'))
+        .mockRejectedValue(new Error('Upstream rejected the text'))
 
       await run()
 
       expect(mockedTranslate.mock.calls.map(([text]) => text)).toEqual([
         first,
+        second,
+        second,
         second
       ])
       expect(mockedCore.setFailed).toHaveBeenCalledWith(
-        'Upstream rejected the text'
+        'Single translation failed (1/1): Upstream rejected the text'
       )
       expect(createComment).not.toHaveBeenCalled()
       expect(update).not.toHaveBeenCalled()

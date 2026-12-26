@@ -294,7 +294,9 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.translateIssueOrigin = exports.formatTranslationError = exports.getDetectedLanguage = exports.isEnglishText = exports.getTranslationTarget = exports.getLanguageConfig = exports.run = exports.isInputEnabled = exports.neutralizeCodexMentions = exports.buildTranslateBody = exports.shouldHandleEvent = exports.getLanguageDetectionText = void 0;
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
-const google_translate_api_x_1 = __importStar(__nccwpck_require__(7667));
+const translate_1 = __nccwpck_require__(9082);
+Object.defineProperty(exports, "formatTranslationError", ({ enumerable: true, get: function () { return translate_1.formatTranslationError; } }));
+const google_translate_api_x_1 = __nccwpck_require__(7667);
 const franc_min_1 = __importDefault(__nccwpck_require__(2385));
 const langs_1 = __importDefault(__nccwpck_require__(681));
 const sync_reply_1 = __nccwpck_require__(7128);
@@ -525,7 +527,7 @@ function run() {
             core.setOutput('complete time', new Date().toTimeString());
         }
         catch (error) {
-            core.setFailed(formatTranslationError(error));
+            core.setFailed((0, translate_1.formatTranslationError)(error));
         }
     });
 }
@@ -646,33 +648,11 @@ function getDetectedLanguage(body) {
     return detectResult;
 }
 exports.getDetectedLanguage = getDetectedLanguage;
-function formatTranslationError(error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const errorName = error instanceof Error ? error.name : undefined;
-    const cause = error instanceof Error
-        ? error.cause
-        : undefined;
-    const response = typeof cause === 'object' && cause !== null
-        ? cause.response
-        : undefined;
-    const status = response === null || response === void 0 ? void 0 : response.status;
-    const statusMessage = typeof status === 'number' ? `status=${status}` : '';
-    const nameMessage = errorName && errorName !== 'Error' ? `${errorName}: ` : '';
-    return [statusMessage, `${nameMessage}${message}`].filter(Boolean).join(': ');
-}
-exports.formatTranslationError = formatTranslationError;
 function translateIssueOrigin(body, targetLanguage = DEFAULT_PRIMARY_LANGUAGE) {
     return __awaiter(this, void 0, void 0, function* () {
-        const options = {
-            to: targetLanguage,
-            forceBatch: true,
-            rejectOnPartialFail: true
-        };
         if (body.length <= translation_chunks_1.MAX_TRANSLATION_LENGTH) {
-            const response = yield (0, google_translate_api_x_1.default)(body, options);
-            if (!response.text.trim())
-                throw new Error('Translation failed: empty result for a text segment.');
-            return hasMeaningfulTranslation(body, response.text) ? response.text : '';
+            const [text] = yield (0, translate_1.translateTexts)(body, targetLanguage);
+            return hasMeaningfulTranslation(body, text) ? text : '';
         }
         let translated = '';
         let needsSentenceSpace = false;
@@ -681,11 +661,8 @@ function translateIssueOrigin(body, targetLanguage = DEFAULT_PRIMARY_LANGUAGE) {
                 translated += chunk.separator;
                 continue;
             }
-            const response = yield (0, google_translate_api_x_1.default)(chunk.text, options);
-            const text = response.text.trimEnd();
-            if (text.trim() === '') {
-                throw new Error('Translation failed: empty result for a text segment.');
-            }
+            const [result] = yield (0, translate_1.translateTexts)(chunk.text, targetLanguage);
+            const text = result.trimEnd();
             if (needsSentenceSpace && /^[\p{Script=Latin}\p{N}]/u.test(text)) {
                 translated += ' ';
             }
@@ -749,13 +726,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.translateMarkdown = exports.parseMarkdown = void 0;
 const markdown_1 = __nccwpck_require__(7976);
-const google_translate_api_x_1 = __importDefault(__nccwpck_require__(7667));
+const translate_1 = __nccwpck_require__(9082);
 const translation_chunks_1 = __nccwpck_require__(2694);
 const markdown = markdown_1.parser.configure(markdown_1.GFM);
 const protectedNodes = new Set([
@@ -886,17 +860,12 @@ function translateMarkdown(parts, to) {
         let changed = false;
         const output = [];
         function flush() {
-            var _a, _b;
             return __awaiter(this, void 0, void 0, function* () {
                 if (!batch.length)
                     return;
-                const results = yield (0, google_translate_api_x_1.default)(batch.map(part => part.text), { to, forceBatch: true, rejectOnPartialFail: true });
-                if (results.length !== batch.length)
-                    throw new Error('Incomplete Markdown translation.');
+                const results = yield (0, translate_1.translateTexts)(batch.map(part => part.text), to);
                 for (const [index, part] of batch.entries()) {
-                    const text = (_b = (_a = results[index]) === null || _a === void 0 ? void 0 : _a.text) === null || _b === void 0 ? void 0 : _b.trim();
-                    if (!text)
-                        throw new Error('Empty Markdown translation.');
+                    const text = results[index].trim();
                     if (text.normalize() !== part.text.normalize()) {
                         part.text = text;
                         changed = true;
@@ -1221,6 +1190,122 @@ function syncReply(client, options) {
     });
 }
 exports.syncReply = syncReply;
+
+
+/***/ }),
+
+/***/ 9082:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || function (mod) {
+    if (mod && mod.__esModule) return mod;
+    var result = {};
+    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+    __setModuleDefault(result, mod);
+    return result;
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.translateTexts = exports.formatTranslationError = void 0;
+const core = __importStar(__nccwpck_require__(7484));
+const google_translate_api_x_1 = __importDefault(__nccwpck_require__(7667));
+function responseStatus(error) {
+    var _a, _b;
+    const status = (_b = (_a = error === null || error === void 0 ? void 0 : error.cause) === null || _a === void 0 ? void 0 : _a.response) === null || _b === void 0 ? void 0 : _b.status;
+    return typeof status === 'number' ? status : undefined;
+}
+function formatTranslationError(error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const errorName = error instanceof Error ? error.name : undefined;
+    const status = responseStatus(error);
+    const statusMessage = status === undefined ? '' : `status=${status}`;
+    const nameMessage = errorName && errorName !== 'Error' ? `${errorName}: ` : '';
+    return [statusMessage, `${nameMessage}${message}`].filter(Boolean).join(': ');
+}
+exports.formatTranslationError = formatTranslationError;
+function requireText(result) {
+    if (typeof (result === null || result === void 0 ? void 0 : result.text) !== 'string' || !result.text.trim())
+        throw new Error('Translation failed: empty result for a text segment.');
+    return result.text;
+}
+function batch(input, to) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const options = { to, forceBatch: true, rejectOnPartialFail: true };
+        if (typeof input === 'string')
+            return [requireText(yield (0, google_translate_api_x_1.default)(input, options))];
+        const results = yield (0, google_translate_api_x_1.default)(input, options);
+        if (!Array.isArray(results) || results.length !== input.length)
+            throw new Error('Incomplete batch translation.');
+        // Iterate the input so missing indices in a sparse response also fail.
+        return input.map((_, index) => requireText(results[index]));
+    });
+}
+function translateTexts(input, to) {
+    return __awaiter(this, void 0, void 0, function* () {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                return yield batch(input, to);
+            }
+            catch (error) {
+                const status = responseStatus(error);
+                if (status &&
+                    status >= 400 &&
+                    status < 500 &&
+                    status !== 408 &&
+                    status !== 429)
+                    throw error;
+                if (attempt === 0) {
+                    core.warning('Batch translation failed. Retrying in one second.');
+                    yield new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+        }
+        // Arrays always use the batch endpoint. Disable the library's automatic
+        // return to that endpoint if an individual request fails.
+        core.warning('Batch retry failed. Translating one segment at a time.');
+        const texts = typeof input === 'string' ? [input] : input;
+        const output = [];
+        for (const text of texts) {
+            try {
+                output.push(requireText(yield (0, google_translate_api_x_1.default)(text, { to, forceBatch: false, fallbackBatch: false })));
+            }
+            catch (error) {
+                throw new Error(`Single translation failed (${output.length + 1}/${texts.length}): ${formatTranslationError(error)}`);
+            }
+        }
+        return output;
+    });
+}
+exports.translateTexts = translateTexts;
 
 
 /***/ }),

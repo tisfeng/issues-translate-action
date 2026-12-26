@@ -125,6 +125,9 @@ CUSTOM_BOT_NOTE: Bot automatically translated this content.
 Action 优先沿段落或句子边界切分长文本，每次翻译请求最多发送 5,000 个字符。
 所有分段翻译成功后，才合并发布完整译文。
 
+遇到临时翻译错误，Action 会等待 1 秒，仅重试失败的批次一次。若仍失败，则按原顺序逐条翻译。
+任一条最终失败时，Action 会报错并保留旧译文。
+
 ### 按 ID 翻译行内评论
 
 同时传入 `REVIEW_COMMENT_ID` 和 `REVIEW_PULL_NUMBER`，即可翻译当前仓库中的行内评论。

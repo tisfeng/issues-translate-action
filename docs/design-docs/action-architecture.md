@@ -23,6 +23,11 @@
    合并为一次批量翻译，其余情况分别翻译。超限文本优先沿段落、句子或空白切分，兜底切分保留
    UTF-16 代理对。每个请求最多发送 5,000 个 UTF-16 代码单元。各段依次翻译并按原顺序合并，
    恢复分段处的空白。所有翻译成功后才执行 GitHub 写入。
+   [翻译请求](../../src/translate.ts)统一处理普通评论、长文分段和 PR Markdown 批次。
+   请求失败、译文缺项或为空时，等待 1 秒后重试该批次一次，仍失败则逐条串行翻译。
+   HTTP 4xx（408、429 除外）直接报错。逐条请求传入字符串并同时设置
+   `forceBatch: false` 和 `fallbackBatch: false`，避免[依赖自动回退到批量接口](https://github.com/AidanWelch/google-translate-api/blob/1917916bfdaea75bf8202b8661e7c25f415b9efc/lib/translation/translate.cjs#L8-L16)。
+   任一单条请求失败时报告批内序号并终止，不重试 GitHub 写入。
 6. [`src/github-auth.ts`](../../src/github-auth.ts) 在处理内容前解析凭据：自定义
    `BOT_GITHUB_TOKEN` 优先，否则使用默认 `${{ github.token }}` 的 `github-token`，
    再兼容 `GITHUB_TOKEN` 输入或环境变量；无 token 立即失败。默认工作流 token 使用

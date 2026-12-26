@@ -1,6 +1,7 @@
 import * as core from '@actions/core'
 import * as github from '@actions/github'
-import translate, {getCode} from 'google-translate-api-x'
+import {formatTranslationError, translateTexts} from './translate'
+import {getCode} from 'google-translate-api-x'
 import franc from 'franc-min'
 import langs from 'langs'
 import {syncReply} from './sync-reply'
@@ -502,38 +503,15 @@ export function getDetectedLanguage(body: string): string | null {
   return detectResult
 }
 
-export function formatTranslationError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  const errorName = error instanceof Error ? error.name : undefined
-  const cause =
-    error instanceof Error
-      ? (error as Error & {cause?: unknown}).cause
-      : undefined
-  const response =
-    typeof cause === 'object' && cause !== null
-      ? (cause as {response?: {status?: unknown}}).response
-      : undefined
-  const status = response?.status
-  const statusMessage = typeof status === 'number' ? `status=${status}` : ''
-  const nameMessage = errorName && errorName !== 'Error' ? `${errorName}: ` : ''
-
-  return [statusMessage, `${nameMessage}${message}`].filter(Boolean).join(': ')
-}
+export {formatTranslationError}
 
 export async function translateIssueOrigin(
   body: string,
   targetLanguage = DEFAULT_PRIMARY_LANGUAGE
 ): Promise<string> {
-  const options = {
-    to: targetLanguage,
-    forceBatch: true,
-    rejectOnPartialFail: true
-  }
   if (body.length <= MAX_TRANSLATION_LENGTH) {
-    const response = await translate(body, options)
-    if (!response.text.trim())
-      throw new Error('Translation failed: empty result for a text segment.')
-    return hasMeaningfulTranslation(body, response.text) ? response.text : ''
+    const [text] = await translateTexts(body, targetLanguage)
+    return hasMeaningfulTranslation(body, text) ? text : ''
   }
 
   let translated = ''
@@ -544,11 +522,8 @@ export async function translateIssueOrigin(
       continue
     }
 
-    const response = await translate(chunk.text, options)
-    const text = response.text.trimEnd()
-    if (text.trim() === '') {
-      throw new Error('Translation failed: empty result for a text segment.')
-    }
+    const [result] = await translateTexts(chunk.text, targetLanguage)
+    const text = result.trimEnd()
     if (needsSentenceSpace && /^[\p{Script=Latin}\p{N}]/u.test(text)) {
       translated += ' '
     }

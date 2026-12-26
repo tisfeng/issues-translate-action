@@ -170,15 +170,41 @@ test('updates the bot reply and removes only that reply after clearing', async (
   )
 })
 
+test('recovers incomplete batches in order and publishes only the complete reply', async () => {
+  const {source, createComment} = setup()
+  source.body = '开始 `code` 结束'
+  const sparse = new Array(2)
+  sparse[1] = {text: 'discard'}
+  translate
+    .mockResolvedValueOnce([{text: 'discard'}])
+    .mockResolvedValueOnce(sparse)
+    .mockResolvedValueOnce({text: 'Start'})
+    .mockResolvedValueOnce({text: 'End'})
+  await run()
+  const parts = ['开始', '结束']
+  const batch = {to: 'en', forceBatch: true, rejectOnPartialFail: true}
+  const single = {to: 'en', forceBatch: false, fallbackBatch: false}
+  expect(translate.mock.calls).toEqual([
+    [parts, batch],
+    [parts, batch],
+    ['开始', single],
+    ['结束', single]
+  ])
+  expect(createComment).toHaveBeenCalledTimes(1)
+  expect(createComment.mock.calls[0][0].body).toContain('Start `code` End')
+})
+
 test('keeps the previous reply on late batch failure or a concurrent edit', async () => {
   const {iterator, source, updateComment, deleteComment} = setup()
   iterator.mockReturnValue([{data: [previous]}])
   source.body = '文'.repeat(5001)
   translate
     .mockResolvedValueOnce([{text: 'first'}])
-    .mockRejectedValueOnce(new Error('failed'))
+    .mockRejectedValue(new Error('failed'))
   await run()
-  expect(core.setFailed).toHaveBeenCalledWith('failed')
+  expect(core.setFailed).toHaveBeenCalledWith(
+    'Single translation failed (1/1): failed'
+  )
   source.body = '之前'
   translate.mockImplementationOnce(async () => {
     source.body = '之后'

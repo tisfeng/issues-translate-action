@@ -1,5 +1,5 @@
 import {GFM, parser} from '@lezer/markdown'
-import translate from 'google-translate-api-x'
+import {translateTexts} from './translate'
 import {
   MAX_TRANSLATION_LENGTH,
   splitTranslationText
@@ -150,15 +150,12 @@ export async function translateMarkdown(
   const output: Part[] = []
   async function flush(): Promise<void> {
     if (!batch.length) return
-    const results = await translate(
+    const results = await translateTexts(
       batch.map(part => part.text),
-      {to, forceBatch: true, rejectOnPartialFail: true}
+      to
     )
-    if (results.length !== batch.length)
-      throw new Error('Incomplete Markdown translation.')
     for (const [index, part] of batch.entries()) {
-      const text = results[index]?.text?.trim()
-      if (!text) throw new Error('Empty Markdown translation.')
+      const text = results[index].trim()
       if (text.normalize() !== part.text.normalize()) {
         part.text = text
         changed = true
