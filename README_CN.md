@@ -1,6 +1,6 @@
 # Issues Translate Action  
 
-按配置语言实时翻译 issue、PR Conversation 评论以及 PR Files changed 代码评论的 action。
+按配置语言翻译 issue、PR 正文、审查总评、对话评论和代码行评。
 
 
 ## 快速使用    
@@ -17,20 +17,23 @@ Action 不再内置公共机器人凭据。`github-token` 默认是 `${{ github.
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           IS_MODIFY_TITLE: false
           # 非必须，默认 false。设为 true 时直接修改翻译后的 issue 标题。
@@ -44,6 +47,56 @@ jobs:
 ````
 
 当触发事件是 `pull_request_review_comment` 时，action 会直接在对应的 Files changed review thread 里回复翻译内容。
+
+### 编辑同步与历史译文
+
+同一来源的创建和编辑任务应使用同一并发组。Action 读取最新原文，只更新当前翻译账号发布且来源标记匹配的评论。
+清空可译内容后移除对应译文，翻译失败保留旧文。其他机器人的普通评论和行评仍可翻译。
+编辑时找不到标记，且同一讨论或行评线程内有该账号的无标记回复且无法排除其为旧译文时，跳过补发，避免重复。
+请保持翻译账号不变。人工核实旧译文归属后，可在其首行添加以下标记，下一行起保留原译文。
+将示例中的 42 换为 Issue 编号，普通评论和行评分别用 `issue-comment:<评论 ID>` 和
+`review-comment:<评论 ID>` 替换 `issue:42`。下次原文编辑时会更新摘要。
+
+```html
+<!-- issues-translate-action:issue:42:0000000000000000000000000000000000000000000000000000000000000000 -->
+```
+
+### PR 正文和审查总评
+
+以下独立工作流适合正文和有写权限的总评事件。正文也可改用 `pull_request` 的相同活动类型，二选一。
+标题或基准分支单独变更时跳过。译文作为普通 PR 评论发布，注明原文链接、作者和总评状态，
+超过 1,000 个 UTF-16 代码单元时折叠。不会修改 PR 标题、原文或审批。
+
+```yaml
+name: Translate PR content
+on:
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+permissions:
+  pull-requests: write
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
+      cancel-in-progress: false
+    steps:
+      - uses: tisfeng/issues-translate-action@v2.12.0
+        with:
+          SKIP_BOT_AUTHORS: 'true'
+```
+
+默认跳过机器人作者，设为 `false` 可允许其他机器人，始终跳过自己。忽略隐藏 HTML 注释、
+仅标题和未勾选任务组成的模板。代码、链接地址、图片等保留在本地，可见文本按语言配置送往 Google 翻译。
+编辑后更新同一机器人评论，清空或不再需要翻译时移除对应译文。翻译失败保留旧译文。
+GitHub 评论写入没有原子更新或创建操作，请按来源串行执行，共用同一个分组，防止并发覆盖。
+
+fork 总评请用只读任务采集 ID，在默认分支的 `workflow_run` 校验上游工作流、事件、成功状态与制品来源后，
+向上面的步骤传入 `REVIEW_ID` 和 `REVIEW_PULL_NUMBER`。两者必须为正整数，不能同时传 `REVIEW_COMMENT_ID`。
+Action 会从当前仓库重新获取总评，校验所属 PR 和提交状态。只传数字，不信任制品中的正文或作者。
+特权任务不要检出或执行 PR 代码、执行制品或将不可信值插入 shell。
 
 ### 语言路由
 
@@ -75,10 +128,11 @@ Action 优先沿段落或句子边界切分长文本，每次翻译请求最多�
 ### 按 ID 翻译行内评论
 
 同时传入 `REVIEW_COMMENT_ID` 和 `REVIEW_PULL_NUMBER`，即可翻译当前仓库中的行内评论。
-Action 从 GitHub 读取原评论并在原线程回复。重新运行时，如果机器人已为该 ID 回复译文，则跳过。
+Action 从 GitHub 读取原评论并在原线程回复。重跑时跳过摘要未变化的译文。
 
 对于 fork PR，可由只读 workflow 收集 ID，再由默认分支上的 `workflow_run` job
-以 `pull-requests: write` 权限调用此入口。两个 workflow 之间只传 ID，发布 job 从 GitHub 读取评论。
+以 `pull-requests: write` 权限调用此入口。除 ID 外，用 `REVIEW_COMMENT_ACTION` 传递经校验的原始事件动作
+（`created` 或 `edited`）。省略时保守检查无标记旧回复。按原评论 ID 串行执行，发布任务只从 GitHub 读取评论。
 
 ### 译文中的 Codex mention
 
@@ -104,20 +158,23 @@ Action 从 GitHub 读取原评论并在原线程回复。重新运行时，如�
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # 非必须，填写您的机器人github账户token

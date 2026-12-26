@@ -1,6 +1,6 @@
 # Issues Translate Action  
 
-The action for translating issues, PR conversation comments, and PR review comments between configured languages.
+Translate issues, PR descriptions, reviews, conversation comments and inline review comments between configured languages.
 
 [中文文档](README_CN.md)   
 
@@ -19,20 +19,23 @@ Action 不再内置公共机器人凭据。`github-token` 默认是 `${{ github.
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           IS_MODIFY_TITLE: false
           # Optional, default false. If true, update a translated issue title directly.
@@ -46,6 +49,63 @@ jobs:
 ```` 
 
 When the trigger comes from `pull_request_review_comment`, the action replies in the same Files changed review thread with the translated content.
+
+### Edits and existing translations
+
+Serialize creation and edits by source. The action reads the latest text and updates only the
+translator's own matching replies. It removes obsolete translations when no text needs translation
+and keeps them on failure. Comments by other bots remain eligible. Keep the same translator account.
+On edits without a match, an unmarked reply by that account that may postdate the source in the conversation or review thread
+blocks creation to avoid duplicates. After verifying ownership and source, prepend this line to an
+old translation. Replace 42 with the issue number, or replace `issue:42` with `issue-comment:<id>`
+or `review-comment:<id>` using the original comment ID. The next edit refreshes the digest.
+
+```html
+<!-- issues-translate-action:issue:42:0000000000000000000000000000000000000000000000000000000000000000 -->
+```
+
+### PR descriptions and reviews
+
+Use this separate workflow for descriptions and reviews with write access.
+For descriptions, choose either `pull_request_target` or `pull_request` with the same activity types.
+Title-only and base-only edits are ignored. A regular PR comment links to the source and names
+the author and review state. Translations over 1,000 UTF-16 units collapse. PR titles, original
+text and approvals stay intact.
+
+```yaml
+name: Translate PR content
+on:
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review:
+    types: [submitted, edited]
+permissions:
+  pull-requests: write
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
+      cancel-in-progress: false
+    steps:
+      - uses: tisfeng/issues-translate-action@v2.12.0
+        with:
+          SKIP_BOT_AUTHORS: 'true'
+```
+
+Bot authors are skipped by default. Set `SKIP_BOT_AUTHORS: 'false'` to allow other bots.
+Self-authored content is always skipped. HTML comments and templates containing only headings
+and unchecked tasks are ignored. Code, link targets and images stay local. Visible prose goes
+to Google Translate. Edits update the same bot comment. Clearing the source or editing it out of
+scope removes its translation. Translation failures leave the previous reply in place.
+Use the same concurrency group per source across workflows because comment upserts are non-atomic.
+
+For fork reviews, collect IDs in a read-only job. In a default-branch `workflow_run` job, verify the
+upstream workflow, event, success and artifact provenance. Pass positive integers `REVIEW_ID` and
+`REVIEW_PULL_NUMBER` to the step above. Omit `REVIEW_COMMENT_ID`. The action fetches the submitted
+review from the current repository and checks PR ownership. Pass only IDs. Never trust artifact
+text or author fields, check out or run PR code, execute artifacts or interpolate untrusted values
+into shell scripts in a privileged job.
 
 ### Language routing
 
@@ -83,13 +143,14 @@ combined translation after every segment succeeds.
 
 Pass `REVIEW_COMMENT_ID` and `REVIEW_PULL_NUMBER` together to translate a
 review comment from the current repository. This mode fetches the original
-comment from GitHub and posts the translation in the same thread. Reruns skip
-comments that already have a reply from the translation bot for that ID.
+comment from GitHub and posts the translation in the same thread. Reruns skip unchanged translations.
 
 For fork PRs, a read-only workflow can collect the IDs and a separate
 `workflow_run` job on the default branch can pass them to this action with
-`pull-requests: write`. Pass only the IDs across workflows and fetch the
-comment through GitHub in the publishing job.
+`pull-requests: write`. Pass the validated original action
+(`created` or `edited`) as `REVIEW_COMMENT_ACTION` alongside the ID inputs. If omitted, the action
+checks for unmarked replies conservatively. Serialize by source comment ID and fetch the comment
+through GitHub in the publishing job.
 
 ### Codex mentions in translated comments
 
@@ -116,20 +177,23 @@ the original command manually when you intend to invoke Codex.
 name: 'issue-translator'
 on: 
   issue_comment: 
-    types: [created]
+    types: [created, edited]
   issues: 
-    types: [opened]
+    types: [opened, edited]
   pull_request_review_comment:
-    types: [created]
+    types: [created, edited]
 
 jobs:
   build:
+    concurrency:
+      group: translate-${{ github.event_name }}-${{ github.event.comment.id || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.9.3
+      - uses: tisfeng/issues-translate-action@v2.12.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # Required, input your bot github token
