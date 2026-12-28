@@ -33,7 +33,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           IS_MODIFY_TITLE: false
           # 非必须，默认 false。设为 true 时直接修改翻译后的 issue 标题。
@@ -42,7 +42,6 @@ jobs:
           # 非必须，默认 en。非该语言的内容会翻译为此语言。
           SECONDARY_LANGUAGE: ''
           # 非必须，默认空。配置后，第一语言内容会翻译为该语言。
-          CUSTOM_BOT_NOTE: Bot automatically translated this content.
           # 非必须，自定义机器人翻译评论的前缀。
 ````
 
@@ -65,7 +64,15 @@ jobs:
 
 以下独立工作流适合正文和有写权限的总评事件。正文也可改用 `pull_request` 的相同活动类型，二选一。
 标题或基准分支单独变更时跳过。译文作为普通 PR 评论发布，注明原文链接、作者和总评状态，
-超过 1,000 个 UTF-16 代码单元时折叠。不会修改 PR 标题、原文或审批。
+不会修改 PR 标题、原文或审批。
+
+### 译文显示
+
+Issue 和 PR 正文默认折叠，回复中的 Issue 译后标题也放在折叠区内。PR 总评、普通评论和行内评论
+仅在译文超过 1,000 个 UTF-16 代码单元时折叠。提示和来源不计入长度。
+英文和中文目标分别显示 `English translation` 和 `中文翻译`，其他语言显示 `Translation`。
+标题与正文目标不同时以正文为准。展开后可查看来源信息和显式设置的 `CUSTOM_BOT_NOTE`。
+省略该输入时，仅直接显示的短评论带默认 Bot 提示。
 
 ```yaml
 name: Translate PR content
@@ -83,7 +90,7 @@ jobs:
       group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
       cancel-in-progress: false
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           SKIP_BOT_AUTHORS: 'true'
 ```
@@ -114,7 +121,6 @@ Action 会从当前仓库重新获取总评，校验所属 PR 和提交状态。
 ````yaml
 PRIMARY_LANGUAGE: en
 SECONDARY_LANGUAGE: zh-CN
-CUSTOM_BOT_NOTE: Bot automatically translated this content.
 ````
 
 `IS_MODIFY_TITLE` 只决定 `issues(opened)` 事件中翻译后的标题是否直接覆盖原标题；
@@ -177,7 +183,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # 非必须，填写您的机器人github账户token
@@ -185,7 +191,6 @@ jobs:
           # 非必须，建议不填写，机器人名称会根据token获取到，若填写，请一定与token对应的github账户名相同
           PRIMARY_LANGUAGE: en
           SECONDARY_LANGUAGE: ''
-          CUSTOM_BOT_NOTE: Bot automatically translated this content.
 ````
 
 

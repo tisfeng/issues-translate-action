@@ -35,7 +35,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           IS_MODIFY_TITLE: false
           # Optional, default false. If true, update a translated issue title directly.
@@ -44,7 +44,6 @@ jobs:
           # Optional, default en. Content not written in this language is translated into it.
           SECONDARY_LANGUAGE: ''
           # Optional, default empty. Primary-language content is translated into it when configured.
-          CUSTOM_BOT_NOTE: Bot automatically translated this content.
           # Optional. Customize the translation robot prefix message.
 ```` 
 
@@ -69,8 +68,16 @@ or `review-comment:<id>` using the original comment ID. The next edit refreshes 
 Use this separate workflow for descriptions and reviews with write access.
 For descriptions, choose either `pull_request_target` or `pull_request` with the same activity types.
 Title-only and base-only edits are ignored. A regular PR comment links to the source and names
-the author and review state. Translations over 1,000 UTF-16 units collapse. PR titles, original
-text and approvals stay intact.
+the author and review state. PR titles, original text and approvals stay intact.
+
+### Translation display
+
+Issue and PR descriptions always start collapsed, including any translated Issue title in the reply.
+Reviews, conversation comments and inline comments collapse only when the translation exceeds
+1,000 UTF-16 code units, excluding notes and attribution. The summary reads `English translation`,
+`中文翻译` or `Translation` for other targets. The body target takes precedence over the title.
+Attribution and an explicit `CUSTOM_BOT_NOTE` appear inside the disclosure. Omit this input to
+show the default bot note only on short, expanded replies.
 
 ```yaml
 name: Translate PR content
@@ -88,7 +95,7 @@ jobs:
       group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
       cancel-in-progress: false
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           SKIP_BOT_AUTHORS: 'true'
 ```
@@ -126,7 +133,6 @@ into English, set:
 ````yaml
 PRIMARY_LANGUAGE: en
 SECONDARY_LANGUAGE: zh-CN
-CUSTOM_BOT_NOTE: Bot automatically translated this content.
 ````
 
 `IS_MODIFY_TITLE` only controls whether a translated title from an
@@ -197,7 +203,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.12.0
+      - uses: tisfeng/issues-translate-action@v2.13.0
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # Required, input your bot github token
@@ -206,7 +212,6 @@ jobs:
           # If input, BOT name must match github token
           PRIMARY_LANGUAGE: en
           SECONDARY_LANGUAGE: ''
-          CUSTOM_BOT_NOTE: Bot automatically translated this content.
 ````
 
 

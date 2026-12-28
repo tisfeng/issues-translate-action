@@ -46,7 +46,6 @@ import * as core from '@actions/core'
 import * as github from '@actions/github'
 import franc from 'franc-min'
 import {
-  buildTranslateBody,
   formatTranslationError,
   getLanguageConfig,
   getLanguageDetectionText,
@@ -271,68 +270,6 @@ describe('issues translate action helpers', () => {
       )
       expect(mockedGithub.getOctokit).not.toHaveBeenCalled()
     })
-  })
-
-  test('builds a translated issue comment with title when title is not modified', () => {
-    const comment = buildTranslateBody(
-      'Please check this change.',
-      'Fix build failure',
-      true,
-      true,
-      false,
-      'Bot note'
-    )
-
-    expect(comment).toContain('**Title:** Fix build failure')
-    expect(comment).toContain('Please check this change.')
-  })
-
-  test('builds a title-only translation comment when there is no body', () => {
-    const comment = buildTranslateBody(
-      null,
-      'Fix build failure',
-      false,
-      true,
-      false,
-      'Bot note'
-    )
-
-    expect(comment).toContain('**Title:** Fix build failure')
-    expect(comment).not.toContain('null')
-  })
-
-  test('builds a comment-only translation when title handling is not needed', () => {
-    const comment = buildTranslateBody(
-      'Please add a test.',
-      null,
-      true,
-      false,
-      false,
-      'Bot note'
-    )
-
-    expect(comment).toContain('Please add a test.')
-    expect(comment).not.toContain('**Title:**')
-  })
-
-  test('omits title from comment body when title is modified directly', () => {
-    const comment = buildTranslateBody(
-      'Please check this change.',
-      'Fix build failure',
-      true,
-      true,
-      true,
-      'Bot note'
-    )
-
-    expect(comment).toContain('Please check this change.')
-    expect(comment).not.toContain('**Title:**')
-  })
-
-  test('returns null when nothing should be posted', () => {
-    expect(
-      buildTranslateBody(null, null, false, false, false, 'Bot note')
-    ).toBeNull()
   })
 
   test('neutralizes standalone Codex mentions without changing their visible text', () => {
@@ -940,7 +877,7 @@ const ignoredCode = '不要用于识别'
       })
     )
     expect(createComment.mock.calls[0][0].body).toContain(
-      '**Title:** 修复构建失败'
+      '<summary>English translation</summary>\n\n> Custom translation note.\n\n**Title:** 修复构建失败'
     )
     expect(update).not.toHaveBeenCalled()
   })
@@ -1023,6 +960,17 @@ const ignoredCode = '不要用于识别'
       update.mockClear()
     })
 
+    test('folds a translated title even without a body', async () => {
+      setUpIssue('')
+      mockedTranslate.mockResolvedValueOnce({text: 'Title'})
+      await run()
+      expect(
+        createComment.mock.calls[0][0].body.split('\n').slice(1).join('\n')
+      ).toBe(
+        '<details>\n<summary>English translation</summary>\n\n**Title:** Title\n\n</details>'
+      )
+    })
+
     test('retries a failed title write without duplicating the published body', async () => {
       setUpIssue('中文正文', true)
       const client = issueClient(createComment, update)
@@ -1035,6 +983,7 @@ const ignoredCode = '不要用于识别'
         .mockResolvedValueOnce({text: 'Title'})
       await run()
       expect(mockedCore.setFailed).toHaveBeenCalledWith('title update failed')
+      expect(createComment.mock.calls[0][0].body).not.toContain('**Title:**')
       client.paginate.iterator.mockReturnValue([
         {
           data: [
@@ -1069,7 +1018,7 @@ const ignoredCode = '不要用于识别'
       ])
       expect(createComment).toHaveBeenCalledTimes(1)
       expect(createComment.mock.calls[0][0].body).toContain(
-        '**Title:** Fix build failure    \n\nTranslated body.'
+        '**Title:** Fix build failure\n\nTranslated body.'
       )
       expect(mockedCore.setFailed).not.toHaveBeenCalled()
     })
@@ -1095,7 +1044,7 @@ const ignoredCode = '不要用于识别'
       ])
       expect(createComment).toHaveBeenCalledTimes(1)
       expect(createComment.mock.calls[0][0].body).toContain(
-        '**Title:** Fix build failure    \n\nFirst paragraph.\n\nSecond paragraph.'
+        '**Title:** Fix build failure\n\nFirst paragraph.\n\nSecond paragraph.'
       )
       expect(mockedCore.setFailed).not.toHaveBeenCalled()
     })

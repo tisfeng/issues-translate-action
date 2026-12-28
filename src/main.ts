@@ -5,6 +5,7 @@ import {getCode} from 'google-translate-api-x'
 import franc from 'franc-min'
 import langs from 'langs'
 import {syncReply} from './sync-reply'
+import {formatReply} from './translation-reply'
 import {CommentSource, readCommentSource} from './comment-source'
 import {syncTranslation} from './pr-translation'
 import {getBotCredentials} from './github-auth'
@@ -25,7 +26,6 @@ const REVIEW_COMMENT_EVENT = 'pull_request_review_comment'
 const COMMENT_TITLE_SEPARATOR = '@@===='
 const DUAL_PART_TRANSLATION = 2
 const DEFAULT_PRIMARY_LANGUAGE = 'en'
-const DEFAULT_BOT_NOTE = 'Bot automatically translated this content.'
 const CODEX_MENTION_PATTERN = /(^|[^A-Za-z0-9_-])@(codex)(?![A-Za-z0-9_-])/giu
 const LINE_ENDING_PATTERN = /\r\n?/gu
 const LANGUAGE_DETECTION_ALIASES: Record<string, string[]> = {
@@ -62,43 +62,6 @@ export function shouldHandleEvent(
     (eventName === REVIEW_COMMENT_EVENT &&
       (action === 'created' || action === 'edited'))
   )
-}
-
-export function buildTranslateBody(
-  translateComment: string | null,
-  translateTitle: string | null,
-  needCommitComment: boolean,
-  needCommitTitle: boolean,
-  isModifyTitle: boolean,
-  botNote: string
-): string | null {
-  if (!needCommitComment) {
-    if (!isModifyTitle && needCommitTitle && translateTitle !== null) {
-      return ` 
-> ${botNote}      
-----  
-**Title:** ${translateTitle}    
-      `
-    }
-
-    return null
-  }
-
-  if (!isModifyTitle && needCommitTitle && translateTitle !== null) {
-    return ` 
-> ${botNote}      
-----  
-**Title:** ${translateTitle}    
-
-${translateComment ?? ''}  
-      `
-  }
-
-  return ` 
-> ${botNote}         
-----    
-${translateComment ?? ''}  
-      `
 }
 
 export function neutralizeCodexMentions(body: string): string {
@@ -172,6 +135,7 @@ export async function run(): Promise<void> {
     )
       return
     const {token: botToken, login} = getBotCredentials()
+    const note = core.getInput('CUSTOM_BOT_NOTE').trim()
     if (
       reviewInput ||
       (!explicit && (isDescription || eventName === 'pull_request_review'))
@@ -190,7 +154,7 @@ export async function run(): Promise<void> {
           ? undefined
           : payload.review?.id ?? 0,
         login: login || (await client.request('GET /user')).data.login,
-        note: core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE,
+        note,
         skipBots: skip === '' || isInputEnabled(skip),
         target: text => getTranslationTarget(text, config),
         sanitize: neutralizeCodexMentions
@@ -226,7 +190,6 @@ export async function run(): Promise<void> {
     if (!byCommentId && author?.toLowerCase() === bot.toLowerCase()) return
     const read = async (): Promise<CommentSource> =>
       readCommentSource(client, kind, number, id)
-    const botNote = core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE
     const isModifyTitle = isInputEnabled(core.getInput('IS_MODIFY_TITLE'))
     const languageConfig = getLanguageConfig(
       core.getInput('PRIMARY_LANGUAGE'),
@@ -272,7 +235,7 @@ export async function run(): Promise<void> {
           snapshot,
           commentTargetLanguage,
           titleTargetLanguage,
-          botNote,
+          note,
           isModifyTitle
         ],
         fresh,
@@ -286,15 +249,22 @@ export async function run(): Promise<void> {
           )
           if (!parts) return
           if (isModifyTitle) titleToWrite = parts.title
-          const body = buildTranslateBody(
-            parts.comment,
-            parts.title,
-            !!parts.comment,
-            !!parts.title,
-            isModifyTitle,
-            botNote
+          const title = isModifyTitle ? null : parts.title
+          const language = parts.comment
+            ? commentTargetLanguage
+            : titleTargetLanguage
+          if (!language || (!title && !parts.comment)) return null
+          const translation = [title && `**Title:** ${title}`, parts.comment]
+            .filter(Boolean)
+            .join('\n\n')
+          return neutralizeCodexMentions(
+            formatReply({
+              description: kind === 'issue',
+              language,
+              translation,
+              note
+            })
           )
-          return body === null ? null : neutralizeCodexMentions(body)
         }
       })
       // A previous run may have published the reply before its title write failed.

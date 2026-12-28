@@ -16,7 +16,7 @@ jest.mock(
   () => Object.assign(jest.fn(), {getCode: (code: string) => code}),
   {virtual: true}
 )
-jest.mock('franc-min', () => () => 'cmn', {virtual: true})
+jest.mock('franc-min', () => jest.fn(() => 'cmn'), {virtual: true})
 import * as core from '@actions/core'
 import * as github from '@actions/github'
 import {run} from '../src/main'
@@ -84,6 +84,39 @@ test('publishes only visible translated prose with intact Markdown and neutraliz
   expect(body).toContain(source.html_url)
   expect(body).toContain('alice')
 })
+
+test('wraps a short description and its nested Markdown in one disclosure', async () => {
+  const {source, createComment} = setup()
+  source.body = '<details>\n<summary>Logs</summary>\n\n正文\n\n</details>'
+  await run()
+  expect(
+    createComment.mock.calls[0][0].body.split('\n').slice(1).join('\n')
+  ).toBe(
+    '<details>\n<summary>English translation</summary>\n\n' +
+      `> [PR description](${source.html_url}) by **alice**\n\n` +
+      '<details>\n<summary>Logs</summary>\n\nEN 正文\n\n</details>\n\n</details>'
+  )
+})
+
+test.each([1000, 1001])(
+  'counts only translated review UTF-16 units at %i',
+  async size => {
+    const {createComment} = setup('pull_request_review', 'submitted', {
+      PRIMARY_LANGUAGE: 'zh-CN',
+      CUSTOM_BOT_NOTE: 'Custom note'
+    })
+    ;(jest.requireMock('franc-min') as jest.Mock).mockReturnValueOnce('eng')
+    const text = '😀'.repeat(499) + '文'.repeat(size - 998)
+    translate.mockResolvedValueOnce([{text}])
+    await run()
+    const {body} = createComment.mock.calls[0][0]
+    expect(body).toContain(text)
+    expect(body).toContain('> Custom note')
+    expect(body.includes('<details>')).toBe(size > 1000)
+    if (size > 1000)
+      expect(body).toContain('<summary>中文翻译</summary>\n\n> Custom note')
+  }
+)
 
 test('ignores title-only edits and empty templates', async () => {
   const {get, source, createComment} = setup('pull_request', 'edited')

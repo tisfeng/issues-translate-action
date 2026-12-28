@@ -1,5 +1,6 @@
 import * as github from '@actions/github'
 import {syncReply} from './sync-reply'
+import {formatReply} from './translation-reply'
 import {parseMarkdown, translateMarkdown} from './pr-markdown'
 
 type Octokit = ReturnType<typeof github.getOctokit>
@@ -67,15 +68,6 @@ async function readSource(
   }
 }
 
-function render(source: Source, note: string, translation: string): string {
-  const label = source.state ? `Review · ${source.state}` : 'PR description'
-  const content =
-    translation.length > 1000
-      ? `<details>\n<summary>Translation</summary>\n\n${translation}\n\n</details>`
-      : translation
-  return `> ${note}\n> [${label}](${source.url}) by **${source.author}**\n\n${content}`
-}
-
 export async function syncTranslation(
   client: Octokit,
   options: Options
@@ -109,7 +101,17 @@ export async function syncTranslation(
     render: async () => {
       if (!language) return null
       const translated = await translateMarkdown(parts, language)
-      return translated ? sanitize(render(source, note, translated)) : undefined
+      if (!translated) return
+      const label = source.state ? `Review · ${source.state}` : 'PR description'
+      return sanitize(
+        formatReply({
+          description: review === undefined,
+          language,
+          translation: translated,
+          note,
+          source: `[${label}](${source.url}) by **${source.author}**`
+        })
+      )
     }
   })
 }

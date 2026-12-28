@@ -291,7 +291,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.translateIssueOrigin = exports.formatTranslationError = exports.getDetectedLanguage = exports.isEnglishText = exports.getTranslationTarget = exports.getLanguageConfig = exports.run = exports.isInputEnabled = exports.neutralizeCodexMentions = exports.buildTranslateBody = exports.shouldHandleEvent = exports.getLanguageDetectionText = void 0;
+exports.translateIssueOrigin = exports.formatTranslationError = exports.getDetectedLanguage = exports.isEnglishText = exports.getTranslationTarget = exports.getLanguageConfig = exports.run = exports.isInputEnabled = exports.neutralizeCodexMentions = exports.shouldHandleEvent = exports.getLanguageDetectionText = void 0;
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const translate_1 = __nccwpck_require__(9082);
@@ -300,6 +300,7 @@ const google_translate_api_x_1 = __nccwpck_require__(7667);
 const franc_min_1 = __importDefault(__nccwpck_require__(2385));
 const langs_1 = __importDefault(__nccwpck_require__(681));
 const sync_reply_1 = __nccwpck_require__(7128);
+const translation_reply_1 = __nccwpck_require__(5354);
 const comment_source_1 = __nccwpck_require__(8271);
 const pr_translation_1 = __nccwpck_require__(2110);
 const github_auth_1 = __nccwpck_require__(5736);
@@ -313,7 +314,6 @@ const REVIEW_COMMENT_EVENT = 'pull_request_review_comment';
 const COMMENT_TITLE_SEPARATOR = '@@====';
 const DUAL_PART_TRANSLATION = 2;
 const DEFAULT_PRIMARY_LANGUAGE = 'en';
-const DEFAULT_BOT_NOTE = 'Bot automatically translated this content.';
 const CODEX_MENTION_PATTERN = /(^|[^A-Za-z0-9_-])@(codex)(?![A-Za-z0-9_-])/giu;
 const LINE_ENDING_PATTERN = /\r\n?/gu;
 const LANGUAGE_DETECTION_ALIASES = {
@@ -336,33 +336,6 @@ function shouldHandleEvent(eventName, action) {
             (action === 'created' || action === 'edited')));
 }
 exports.shouldHandleEvent = shouldHandleEvent;
-function buildTranslateBody(translateComment, translateTitle, needCommitComment, needCommitTitle, isModifyTitle, botNote) {
-    if (!needCommitComment) {
-        if (!isModifyTitle && needCommitTitle && translateTitle !== null) {
-            return ` 
-> ${botNote}      
-----  
-**Title:** ${translateTitle}    
-      `;
-        }
-        return null;
-    }
-    if (!isModifyTitle && needCommitTitle && translateTitle !== null) {
-        return ` 
-> ${botNote}      
-----  
-**Title:** ${translateTitle}    
-
-${translateComment !== null && translateComment !== void 0 ? translateComment : ''}  
-      `;
-    }
-    return ` 
-> ${botNote}         
-----    
-${translateComment !== null && translateComment !== void 0 ? translateComment : ''}  
-      `;
-}
-exports.buildTranslateBody = buildTranslateBody;
 function neutralizeCodexMentions(body) {
     return body.replace(CODEX_MENTION_PATTERN, (_match, prefix, mention) => `${prefix}@\u200B${mention}`);
 }
@@ -409,6 +382,7 @@ function run() {
                 !((_a = payload.changes) === null || _a === void 0 ? void 0 : _a.body))
                 return;
             const { token: botToken, login } = (0, github_auth_1.getBotCredentials)();
+            const note = core.getInput('CUSTOM_BOT_NOTE').trim();
             if (reviewInput ||
                 (!explicit && (isDescription || eventName === 'pull_request_review'))) {
                 const client = github.getOctokit(botToken);
@@ -422,7 +396,7 @@ function run() {
                             ? undefined
                             : (_e = (_d = payload.review) === null || _d === void 0 ? void 0 : _d.id) !== null && _e !== void 0 ? _e : 0,
                     login: login || (yield client.request('GET /user')).data.login,
-                    note: core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE,
+                    note,
                     skipBots: skip === '' || isInputEnabled(skip),
                     target: text => getTranslationTarget(text, config),
                     sanitize: neutralizeCodexMentions
@@ -457,7 +431,6 @@ function run() {
             if (!byCommentId && (author === null || author === void 0 ? void 0 : author.toLowerCase()) === bot.toLowerCase())
                 return;
             const read = () => __awaiter(this, void 0, void 0, function* () { return (0, comment_source_1.readCommentSource)(client, kind, number, id); });
-            const botNote = core.getInput('CUSTOM_BOT_NOTE').trim() || DEFAULT_BOT_NOTE;
             const isModifyTitle = isInputEnabled(core.getInput('IS_MODIFY_TITLE'));
             const languageConfig = getLanguageConfig(core.getInput('PRIMARY_LANGUAGE'), core.getInput('SECONDARY_LANGUAGE'));
             // A first translation may race an edit before any marker exists.
@@ -495,7 +468,7 @@ function run() {
                         snapshot,
                         commentTargetLanguage,
                         titleTargetLanguage,
-                        botNote,
+                        note,
                         isModifyTitle
                     ],
                     fresh,
@@ -507,8 +480,21 @@ function run() {
                             return;
                         if (isModifyTitle)
                             titleToWrite = parts.title;
-                        const body = buildTranslateBody(parts.comment, parts.title, !!parts.comment, !!parts.title, isModifyTitle, botNote);
-                        return body === null ? null : neutralizeCodexMentions(body);
+                        const title = isModifyTitle ? null : parts.title;
+                        const language = parts.comment
+                            ? commentTargetLanguage
+                            : titleTargetLanguage;
+                        if (!language || (!title && !parts.comment))
+                            return null;
+                        const translation = [title && `**Title:** ${title}`, parts.comment]
+                            .filter(Boolean)
+                            .join('\n\n');
+                        return neutralizeCodexMentions((0, translation_reply_1.formatReply)({
+                            description: kind === 'issue',
+                            language,
+                            translation,
+                            note
+                        }));
                     })
                 });
                 // A previous run may have published the reply before its title write failed.
@@ -939,6 +925,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.syncTranslation = void 0;
 const github = __importStar(__nccwpck_require__(3228));
 const sync_reply_1 = __nccwpck_require__(7128);
+const translation_reply_1 = __nccwpck_require__(5354);
 const pr_markdown_1 = __nccwpck_require__(9556);
 function readSource(client, { pull, review }) {
     var _a, _b;
@@ -977,13 +964,6 @@ function readSource(client, { pull, review }) {
         };
     });
 }
-function render(source, note, translation) {
-    const label = source.state ? `Review · ${source.state}` : 'PR description';
-    const content = translation.length > 1000
-        ? `<details>\n<summary>Translation</summary>\n\n${translation}\n\n</details>`
-        : translation;
-    return `> ${note}\n> [${label}](${source.url}) by **${source.author}**\n\n${content}`;
-}
 function syncTranslation(client, options) {
     return __awaiter(this, void 0, void 0, function* () {
         const { pull, review, login, skipBots, note, target, sanitize } = options;
@@ -1009,7 +989,16 @@ function syncTranslation(client, options) {
                 if (!language)
                     return null;
                 const translated = yield (0, pr_markdown_1.translateMarkdown)(parts, language);
-                return translated ? sanitize(render(source, note, translated)) : undefined;
+                if (!translated)
+                    return;
+                const label = source.state ? `Review · ${source.state}` : 'PR description';
+                return sanitize((0, translation_reply_1.formatReply)({
+                    description: review === undefined,
+                    language,
+                    translation: translated,
+                    note,
+                    source: `[${label}](${source.url}) by **${source.author}**`
+                }));
             })
         });
     });
@@ -1130,7 +1119,8 @@ function syncReply(client, options) {
         const repo = github.context.repo;
         const prefix = `<!-- issues-translate-action:${key}:`;
         const digest = (0, crypto_1.createHash)('sha256')
-            .update(JSON.stringify(fingerprint))
+            // Refresh existing replies in place when the output format changes.
+            .update(JSON.stringify(['layout-v2', ...fingerprint]))
             .digest('hex');
         const marker = `${prefix}${digest} -->`;
         const { matches: existing, ambiguous } = yield replies(client, options, prefix);
@@ -1356,6 +1346,37 @@ function* splitTranslationText(body) {
     }
 }
 exports.splitTranslationText = splitTranslationText;
+
+
+/***/ }),
+
+/***/ 5354:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.formatReply = void 0;
+function summary(language) {
+    if (/^zh(?:-|$)/iu.test(language))
+        return '中文翻译';
+    if (/^en(?:-|$)/iu.test(language))
+        return 'English translation';
+    return 'Translation';
+}
+function formatReply({ description, language, translation, note, source }) {
+    const collapse = description || translation.length > 1000;
+    const message = note || (collapse ? '' : 'Bot automatically translated this content.');
+    const header = [message, source]
+        .filter(Boolean)
+        .map(line => `> ${line}`)
+        .join('\n');
+    const content = header ? `${header}\n\n${translation}` : translation;
+    if (!collapse)
+        return content;
+    return `<details>\n<summary>${summary(language)}</summary>\n\n${content}\n\n</details>`;
+}
+exports.formatReply = formatReply;
 
 
 /***/ }),
