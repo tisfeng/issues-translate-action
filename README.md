@@ -35,7 +35,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           IS_MODIFY_TITLE: false
           # Optional, default false. If true, update a translated issue title directly.
@@ -74,10 +74,12 @@ the author and review state. PR titles, original text and approvals stay intact.
 
 Issue and PR descriptions always start collapsed, including any translated Issue title in the reply.
 Reviews, conversation comments and inline comments collapse only when the translation exceeds
-1,000 UTF-16 code units, excluding notes and attribution. The summary reads `English translation`,
-`中文翻译` or `Translation` for other targets. The body target takes precedence over the title.
-Attribution and an explicit `CUSTOM_BOT_NOTE` appear inside the disclosure. Omit this input to
-show the default bot note only on short, expanded replies.
+1,000 UTF-16 code units, excluding notes and attribution. The body target takes precedence over the title.
+The notice identifies the issue, pull request, comment, review or review comment. For example,
+`🌐 Automatically translated this issue into English` or `🌐 此 Issue 已自动翻译为中文`.
+Other targets use English without naming the language.
+Collapsed replies show this notice once in the summary, with attribution and any `CUSTOM_BOT_NOTE`
+inside. Short replies show the same notice above the translation unless a custom note replaces it.
 
 ```yaml
 name: Translate PR content
@@ -95,7 +97,7 @@ jobs:
       group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
       cancel-in-progress: false
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           SKIP_BOT_AUTHORS: 'true'
 ```
@@ -203,7 +205,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # Required, input your bot github token

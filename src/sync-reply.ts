@@ -86,7 +86,7 @@ export async function syncReply(
   const prefix = `<!-- issues-translate-action:${key}:`
   const digest = createHash('sha256')
     // Refresh existing replies in place when the output format changes.
-    .update(JSON.stringify(['layout-v2', ...fingerprint]))
+    .update(JSON.stringify(['layout-v3', ...fingerprint]))
     .digest('hex')
   const marker = `${prefix}${digest} -->`
   const {matches: existing, ambiguous} = await replies(client, options, prefix)

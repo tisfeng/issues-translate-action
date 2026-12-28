@@ -92,7 +92,7 @@ test('wraps a short description and its nested Markdown in one disclosure', asyn
   expect(
     createComment.mock.calls[0][0].body.split('\n').slice(1).join('\n')
   ).toBe(
-    '<details>\n<summary>English translation</summary>\n\n' +
+    '<details>\n<summary>🌐 Automatically translated this pull request into English</summary>\n\n' +
       `> [PR description](${source.html_url}) by **alice**\n\n` +
       '<details>\n<summary>Logs</summary>\n\nEN 正文\n\n</details>\n\n</details>'
   )
@@ -114,7 +114,9 @@ test.each([1000, 1001])(
     expect(body).toContain('> Custom note')
     expect(body.includes('<details>')).toBe(size > 1000)
     if (size > 1000)
-      expect(body).toContain('<summary>中文翻译</summary>\n\n> Custom note')
+      expect(body).toContain(
+        '<summary>🌐 此审查总评已自动翻译为中文</summary>\n\n> Custom note'
+      )
   }
 )
 

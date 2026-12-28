@@ -33,7 +33,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           IS_MODIFY_TITLE: false
           # 非必须，默认 false。设为 true 时直接修改翻译后的 issue 标题。
@@ -70,9 +70,11 @@ jobs:
 
 Issue 和 PR 正文默认折叠，回复中的 Issue 译后标题也放在折叠区内。PR 总评、普通评论和行内评论
 仅在译文超过 1,000 个 UTF-16 代码单元时折叠。提示和来源不计入长度。
-英文和中文目标分别显示 `English translation` 和 `中文翻译`，其他语言显示 `Translation`。
-标题与正文目标不同时以正文为准。展开后可查看来源信息和显式设置的 `CUSTOM_BOT_NOTE`。
-省略该输入时，仅直接显示的短评论带默认 Bot 提示。
+提示区分 Issue、PR、普通评论、审查总评和行内评论。标题与正文目标不同时以正文为准。
+例如 `🌐 Automatically translated this issue into English` 或 `🌐 此 Issue 已自动翻译为中文`。
+其他目标语言使用英文提示，省略目标语言名称。
+折叠时仅在单行摘要显示默认提示，展开后保留来源和显式设置的 `CUSTOM_BOT_NOTE`。
+短评论在译文上方显示同一提示，设置自定义提示后则只显示自定义提示和适用的来源信息。
 
 ```yaml
 name: Translate PR content
@@ -90,7 +92,7 @@ jobs:
       group: pr-text-${{ github.event.pull_request.number }}-${{ github.event.review.id || 'body' }}
       cancel-in-progress: false
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           SKIP_BOT_AUTHORS: 'true'
 ```
@@ -183,7 +185,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: tisfeng/issues-translate-action@v2.13.0
+      - uses: tisfeng/issues-translate-action@v2.13.1
         with:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }} 
           # 非必须，填写您的机器人github账户token

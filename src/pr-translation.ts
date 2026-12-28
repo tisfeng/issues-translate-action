@@ -105,7 +105,7 @@ export async function syncTranslation(
       const label = source.state ? `Review · ${source.state}` : 'PR description'
       return sanitize(
         formatReply({
-          description: review === undefined,
+          kind: review === undefined ? 'pr' : 'review',
           language,
           translation: translated,
           note,

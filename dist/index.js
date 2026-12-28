@@ -490,7 +490,7 @@ function run() {
                             .filter(Boolean)
                             .join('\n\n');
                         return neutralizeCodexMentions((0, translation_reply_1.formatReply)({
-                            description: kind === 'issue',
+                            kind,
                             language,
                             translation,
                             note
@@ -993,7 +993,7 @@ function syncTranslation(client, options) {
                     return;
                 const label = source.state ? `Review · ${source.state}` : 'PR description';
                 return sanitize((0, translation_reply_1.formatReply)({
-                    description: review === undefined,
+                    kind: review === undefined ? 'pr' : 'review',
                     language,
                     translation: translated,
                     note,
@@ -1120,7 +1120,7 @@ function syncReply(client, options) {
         const prefix = `<!-- issues-translate-action:${key}:`;
         const digest = (0, crypto_1.createHash)('sha256')
             // Refresh existing replies in place when the output format changes.
-            .update(JSON.stringify(['layout-v2', ...fingerprint]))
+            .update(JSON.stringify(['layout-v3', ...fingerprint]))
             .digest('hex');
         const marker = `${prefix}${digest} -->`;
         const { matches: existing, ambiguous } = yield replies(client, options, prefix);
@@ -1357,16 +1357,25 @@ exports.splitTranslationText = splitTranslationText;
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.formatReply = void 0;
-function summary(language) {
-    if (/^zh(?:-|$)/iu.test(language))
-        return '中文翻译';
-    if (/^en(?:-|$)/iu.test(language))
-        return 'English translation';
-    return 'Translation';
+const subjects = {
+    issue: { en: 'issue', zh: '此 Issue 已自动翻译为中文' },
+    pr: { en: 'pull request', zh: '此 PR 已自动翻译为中文' },
+    'issue-comment': { en: 'comment', zh: '此评论已自动翻译为中文' },
+    review: { en: 'review', zh: '此审查总评已自动翻译为中文' },
+    'review-comment': { en: 'review comment', zh: '此行内评论已自动翻译为中文' }
+};
+function notice(kind, language) {
+    const subject = subjects[kind];
+    if (/^zh(?:-|$)/iu.test(language)) {
+        return `🌐 ${subject.zh}`;
+    }
+    const target = /^en(?:-|$)/iu.test(language) ? ' into English' : '';
+    return `🌐 Automatically translated this ${subject.en}${target}`;
 }
-function formatReply({ description, language, translation, note, source }) {
-    const collapse = description || translation.length > 1000;
-    const message = note || (collapse ? '' : 'Bot automatically translated this content.');
+function formatReply({ kind, language, translation, note, source }) {
+    const collapse = kind === 'issue' || kind === 'pr' || translation.length > 1000;
+    const summary = notice(kind, language);
+    const message = note || (collapse ? '' : summary);
     const header = [message, source]
         .filter(Boolean)
         .map(line => `> ${line}`)
@@ -1374,7 +1383,7 @@ function formatReply({ description, language, translation, note, source }) {
     const content = header ? `${header}\n\n${translation}` : translation;
     if (!collapse)
         return content;
-    return `<details>\n<summary>${summary(language)}</summary>\n\n${content}\n\n</details>`;
+    return `<details>\n<summary>${summary}</summary>\n\n${content}\n\n</details>`;
 }
 exports.formatReply = formatReply;
 

@@ -259,7 +259,7 @@ export async function run(): Promise<void> {
             .join('\n\n')
           return neutralizeCodexMentions(
             formatReply({
-              description: kind === 'issue',
+              kind,
               language,
               translation,
               note

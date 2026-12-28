@@ -201,7 +201,9 @@ describe('issues translate action helpers', () => {
       expect(updateReviewComment).toHaveBeenCalledWith(
         expect.objectContaining({
           comment_id: 123,
-          body: expect.stringContaining('review-comment:99:')
+          body: expect.stringMatching(
+            /review-comment:99:.*\n> 🌐 Automatically translated this review comment into English\n/u
+          )
         })
       )
       expect(request).not.toHaveBeenCalled()
@@ -712,7 +714,9 @@ const ignoredCode = '不要用于识别'
       )
       const {body, comment_id} = updateComment.mock.calls[0][0]
       expect(comment_id).toBe(101)
-      expect(body).toContain('Latest text')
+      expect(body).toContain(
+        '> 🌐 Automatically translated this comment into English\n\nLatest text'
+      )
       iterator.mockReturnValue([{data: [{...previous, body}]}])
       await run()
       expect(mockedTranslate).toHaveBeenCalledTimes(1)
@@ -877,7 +881,7 @@ const ignoredCode = '不要用于识别'
       })
     )
     expect(createComment.mock.calls[0][0].body).toContain(
-      '<summary>English translation</summary>\n\n> Custom translation note.\n\n**Title:** 修复构建失败'
+      '<summary>🌐 Automatically translated this issue into English</summary>\n\n> Custom translation note.\n\n**Title:** 修复构建失败'
     )
     expect(update).not.toHaveBeenCalled()
   })
@@ -967,7 +971,7 @@ const ignoredCode = '不要用于识别'
       expect(
         createComment.mock.calls[0][0].body.split('\n').slice(1).join('\n')
       ).toBe(
-        '<details>\n<summary>English translation</summary>\n\n**Title:** Title\n\n</details>'
+        '<details>\n<summary>🌐 Automatically translated this issue into English</summary>\n\n**Title:** Title\n\n</details>'
       )
     })
 
