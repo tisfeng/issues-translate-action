@@ -1,6 +1,6 @@
 # 第三方通知
 
-## `tisfeng/skills v0.21.1`
+## `tisfeng/skills v0.22.1`
 
 本仓库包含 `code-maintenance`、`git-commit`、`review`、`review-pr`、`submit-pr` 与
 `worktree-rebase-merge` 的完整受管快照。

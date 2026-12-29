@@ -1,10 +1,10 @@
 # `tisfeng/skills` 来源参考
 
-- 核对日期：2026-12-28。
+- 核对日期：2026-12-29。
 - 来源：`https://github.com/tisfeng/skills`。
-- 采用版本：[v0.21.1](https://github.com/tisfeng/skills/releases/tag/v0.21.1)。
-- annotated tag object：`71b644e9b098fc959e0f18ff9ef7c000d97f02ae`。
-- peeled commit：`1fea340c6a6745bda27d8191b021a84e61215850`。
+- 采用版本：[v0.22.1](https://github.com/tisfeng/skills/releases/tag/v0.22.1)。
+- annotated tag object：`123a8991e0b9ed4ae313ffbdc82f66fae262fe6b`。
+- peeled commit：`bf770282843be2df5178b016441d37d2a924c90f`。
 - Tag 签名状态：annotated、unsigned；核验时同时固定 tag 和 peeled commit。
 - Skills 安装器：`skills@1.5.25`。
 
@@ -23,7 +23,7 @@
 
 ```bash
 npx -y skills@1.5.25 add \
-  https://github.com/tisfeng/skills/tree/v0.21.1 \
+  https://github.com/tisfeng/skills/tree/v0.22.1 \
   --skill code-maintenance git-commit review review-pr submit-pr worktree-rebase-merge \
   --agent codex --yes --copy --full-depth
 
@@ -37,7 +37,7 @@ tree 比对，同时运行受影响 Skill 的测试与静态检查。`submit-pr`
 
 本次比对固定提交的 31 个文件，包括 `submit-pr/assets/pull_request_template.md`。
 六项内容哈希均与 lock 一致。使用 Python 3.15.3 分别对四个含测试的技能运行
-`python3 -B -m unittest discover -s <技能目录>/tests`，18 项测试通过。
+`python3 -B -m unittest discover -s <技能目录>/tests`，21 项测试通过，其中 review-pr 10 项。
 
 ## 重新核对条件
 
